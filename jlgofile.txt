@@ -1,0 +1,13 @@
+Jlogfile verision2.0 specification
+
+
+a valid jlog file in version 2.0 us a sqlite3 file that contains at least the table INFO
+
+the table INFO needs to be a table with two collums of type string
+    - the first collummn is named key storing data of type string 
+    - the second collumn is named value storing data of type string
+    
+the table INFO has to contain the following entries encoded in UTF-8
+    - key: "filetype"   value: "jlog file"
+    - key: "version"    value: "2.0"
+    - key: "description"   value: "a file to write down text"
