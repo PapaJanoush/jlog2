@@ -1,7 +1,3 @@
-def foo():
-    pass
-
-
 def print_indented(indent, msg : str):
     print(msg)
 
@@ -15,7 +11,6 @@ class Log:
             return
         self.l.append((level, msg))
         if(self.autoprint):
-            foo()
             print_indented(level, msg)
     def printall(self):
         for log in self.l:

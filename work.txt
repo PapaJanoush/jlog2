@@ -1,0 +1,3 @@
+putting all the queries in one python file 
+inserting logs
+initializing the database correctly
