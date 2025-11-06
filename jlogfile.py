@@ -98,15 +98,16 @@ class JLogFile:
             raise Exception("not a jlog file")
         self.f = f
 
-    def insert_log(self, text, date_started, duration) -> bool:
+    def insert_log(self, text : str, time_started : str, duration : float) -> bool:
         try:
             self.f.execute("""
-            INSERT INTO TABLE Logs(text, date_started, duration, commit_oder) 
-            (VALUES (?,?,?) JOIN SELECT max(commit_order) FROM Logs RETURNING text, date_starter, duration, commit_order, rowid)
-            """, text, date_started, duration)
+            INSERT INTO Logs(text, time_started, duration_sec, commit_order) 
+            VALUES (?,?,?, (SELECT max(commit_order) FROM Logs))RETURNING text, time_started, duration_sec, commit_order, rowid
+            """, (text, time_started, duration))
+            self.f.commit()
             return True
         except Exception as e:
-            log("An Error occured while trying to insert a log: " + str(e))
+            log(0, "An Error occured while trying to insert a log: " + str(e))
             return False
 
 

@@ -34,6 +34,7 @@ def __empty_text(s : str):
     return False
 
 def jlogfilecli(jf : jfl.JLogFile):
+    log(0, "starting jlog file command line interface")
     while(True):
         command = input()
         words = command.split(" ")
@@ -41,6 +42,9 @@ def jlogfilecli(jf : jfl.JLogFile):
             print("no words found in your command")
             continue
         fstwd = words[0]
+        if strlike(fstwd, "quit"):
+            log(0, "exiting jlof gile")
+            return True
         if fstwd == "log":
             start_time = time.time()
             start_time_str = __curtime_UTC()
