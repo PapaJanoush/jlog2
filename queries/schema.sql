@@ -8,9 +8,9 @@ the table INFO needs to be a table with two collums of type string
     - the second collumn is named value storing data of type string
     
 the table INFO has to contain the following entries encoded in UTF-8
-    - key: "filetype"   value: "jlog file"
-    - key: "version"    value: "2.0"
-    - key: "description"   value: "a file to write down text"
+    - key: 'filetype'   value: 'jlog file'
+    - key: 'version'    value: '2.0'
+    - key: 'description'   value: 'a file to write down text'
 
 LOGS should caputre the following 
     - the text in UTF-8
@@ -45,9 +45,9 @@ in version 2.0 the table logs consist of the following entries
 
 CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT);
 INSERT INTO INFO (key, value) VALUES 
-    ("filetype", "jlog file"),
-    ("version", "2.0"), 
-    ("description", "a file to write down text");
+    ('filetype', 'jlog file'),
+    ('version', '2.0'), 
+    ('description', 'a file to write down text');
 CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE);
 CREATE TABLE Labels(name TEXT, descripion TEXT);
 CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);

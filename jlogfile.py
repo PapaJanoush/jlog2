@@ -1,14 +1,50 @@
 from log import log
 import sqlite3
 
-def __check_valid_jlog_file_v2(f):
-    entries = f.execute("SELECT * FROM INFO").fetchall()
+def check_valid_jlog_file_v2(f : sqlite3.Cursor):
+    table_check_query = """
+CREATE TEMP TABLE needed_tables (
+    type TEXT,
+    name TEXT,
+    tbl_name TEXT,
+    rootpage integer,
+    sql TEXT
+);
+INSERT INTO needed_tables VALUES 
+    ('table','INFO','INFO',2,'CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT)'),
+    ('table','Logs','Logs',4,'CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE)'),
+    ('table','Labels','Labels',6,'CREATE TABLE Labels(name TEXT, descripion TEXT)'),
+    ('table','labeling','labeling',7,'CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels)')
+;
+WITH 
+all_tables AS (SELECT * FROM sqlite_master WHERE type = 'table')
+SELECT 
+    l.tbl_name as tbl_name, 
+    CASE WHEN r.sql = l.sql THEN true ELSE false END as found, 
+    CASE WHEN r.sql = l.sql THEN 'success' ELSE ('could not find: ' + l.tbl_name) END as message
+    FROM all_tables as l RIGHT OUTER JOIN needed_tables as r ON l.sql = r.sql AND l.tbl_name = r.tbl_name
+;
+
+
+WITH 
+all_tables AS (SELECT * FROM sqlite_master WHERE type = 'table')
+SELECT * FROM all_tables as l RIGHT OUTER JOIN needed_tables as r ON l.sql = r.sql AND l.tbl_name = r.tbl_name;
+"""
+    table_checks = f.executescript(table_check_query).fetchall()
+    no_errors = True
+    for table_check in table_checks:
+        if table_check["found"] == False:
+            log(0, f"ERROR: the table {table_check["tbk_name"]} could not be found")        
+            no_errors = False
+    if no_errors == False:
+        return False
+    INFO_entries = f.execute("SELECT * FROM INFO").fetchall()
     expected_endtries = [("filetype", "jlog file"), ("version", "2.0"), ("description", "a file to write down text")]
-    if(len(entries) != len(expected_endtries)):
+    if(len(INFO_entries) != len(expected_endtries)):
         log(0, "error in check_valid_jlog_file")
         return False
-    for i in range(0, len(entries)):
-        if(entries[i] != expected_endtries[i]):
+    for i in range(0, len(INFO_entries)):
+        if(INFO_entries[i] != expected_endtries[i]):
             log(0,"error ....")
             return False
     return True
@@ -30,7 +66,7 @@ def __init_empty_sqlite_te_jlog_file(f : sqlite3.Connection):
             CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);
             """)
         f.commit()
-        return __check_valid_jlog_file_v2(f)
+        return check_valid_jlog_file_v2(f)
     except Exception as e:
         log(0, "Exception occured in init_empty_jlog_file: " + str(e))
         return False
@@ -56,12 +92,11 @@ def create_file(path):
 class JLogFile:
     def __init__(self, path):
         f = sqlite3.connect(path)
-        valid = __check_valid_jlog_file_v2(f)
+        valid = check_valid_jlog_file_v2(f)
         if(not valid):
             log(0, f"file on {path} is not a valid jlog file v2")
             raise Exception("not a jlog file")
         self.f = f
-        return self
 
     def insert_log(self, text, date_started, duration) -> bool:
         try:
@@ -79,5 +114,5 @@ def open_file(path):
     try:
         return JLogFile(path)
     except Exception as e:
-        log(0, "Error while trying to open jlog file", e)
+        log(0, "Error while trying to open jlog file" + str(e))
         return None

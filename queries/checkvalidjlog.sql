@@ -11,9 +11,10 @@ INSERT INTO needed_tables (VALUES
     ('table','Labels','Labels',6,'CREATE TABLE Labels(name TEXT, descripion TEXT)')
     ('table','labeling','labeling',7,'CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels)')
 )
-
 WITH 
 all_tables AS (SELECT * FROM sqlite_master WHERE type = 'table'),
-info_entries AS ,
-table_checks AS SELECT l.tbl_name as tbl_name, CASE WHEN r.sql = l.sql THEN true ELSE false found FROM all_tables as l RIGHT OUTER JOIN needed_tables as r ON l.sql = r.sql AND l.tbl_name = r.tbl_name
 SELECT 
+    l.tbl_name as tbl_name, 
+    CASE WHEN r.sql = l.sql THEN true ELSE false END as found, 
+    CASE WHEN r.sql = l.sql THEN 'success' ELSE 'could not find: ' + tbl_name --string concatenation syntax
+    FROM all_tables as l RIGHT OUTER JOIN needed_tables as r ON l.sql = r.sql AND l.tbl_name = r.tbl_name

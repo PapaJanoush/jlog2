@@ -74,6 +74,6 @@ while(True):
         else:
             log(0, "ERROR")
     elif fstwd == "open":
-        jlogfilecli()
+        jlogfilecli(jfl.open_file(removeleadspaces(command[len(fstwd):])))
     else:
         print("command not recognized")
