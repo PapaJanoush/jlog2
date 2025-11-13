@@ -43,7 +43,7 @@ def jlogfilecli(jf : jfl.JLogFile):
             continue
         fstwd = words[0]
         if strlike(fstwd, "quit"):
-            log(0, "exiting jlof gile")
+            log(0, "exiting jlof file")
             return True
         if fstwd == "log":
             start_time = time.time()
@@ -78,6 +78,13 @@ while(True):
         else:
             log(0, "ERROR")
     elif fstwd == "open":
-        jlogfilecli(jfl.open_file(removeleadspaces(command[len(fstwd):])))
+        try:
+            f = jfl.open_file(removeleadspaces(command[len(fstwd):]))
+            if(not f):
+                log(0, "could not open file")
+                continue
+            jlogfilecli(f)
+        except Exception as e:
+            log(0, "ERROR while executing command open")
     else:
         print("command not recognized")

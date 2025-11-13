@@ -38,8 +38,6 @@ in version 2.0 the table logs consist of the following entries
             - the seond one will have an id of 1 etc. 
         - due to how we assign the ID's we only allow the latest log to be totally deleted
             - however you should still be able to edit or erase the content to an empty string for previous logs 
-        
-
 
 */
 
