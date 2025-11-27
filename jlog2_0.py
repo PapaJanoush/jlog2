@@ -1,5 +1,5 @@
 import jlogfile as jfl
-from log import log
+from applog import log
 import time 
 import re
 
@@ -37,6 +37,8 @@ def __empty_text(s : str):
 
 def jlogfilecli(jf : jfl.JLogFile):
     log(0, "starting jlog file command line interface")
+    activelog = None
+    activelabels = []
     while(True):
         command = input()
         words = command.split(" ")
@@ -60,7 +62,42 @@ def jlogfilecli(jf : jfl.JLogFile):
                 print("FAIL")
             else:
                 print(logentry)
+                activelog = logentry
+                for label in activelabels:
+                    if f.label_log(logentry, label) == False:
+                        log(0, "WARNING: failed to label this log with the following label: " + label)
                 print("SUCCESS")
+        if fstwd == "create_label":
+            name = input("type in the name of the label: ")
+            if(__empty_text(name)):
+                log(0, "Empty name.... aborting")
+                continue
+            description = input("type in the description of the label: ")
+            if(__empty_text(description)):
+                log(0, "Empty description..... aborting")
+                continue
+            
+            label = f.create_label(name, description)
+            if(label == False):
+                log(0, "could not create label")
+                continue 
+            print(label)
+            addtolabels = False
+            while(True):
+                addtolabels = input("type y to add this to the active labels type n to skip: ")
+                if(addtolabels == "y"):
+                    activelabels += [label]
+                    break
+                if(addtolabels == "n"):
+                    break
+                else:
+                    continue
+            print("SUCCESS")
+        elif fstwd == "active_labels":
+            for label in activelabels:
+                print(label)
+        elif fstwd == "active_log":
+            print(activelog)
         else:
             print("input not recognized as valid command")
 
@@ -89,7 +126,6 @@ while(True):
                 continue
             jlogfilecli(f)
         except Exception as e:
-            raise e
             log(0, "ERROR while executing command open" + str(e))
     else:
         print("command not recognized")

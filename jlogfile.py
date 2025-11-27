@@ -1,5 +1,8 @@
-from log import log
+from applog import log
+import applog
 import sqlite3
+import typing
+from typing import Literal
 
 def check_valid_jlog_file_v2(f : sqlite3.Cursor):
     try:
@@ -14,7 +17,7 @@ def check_valid_jlog_file_v2(f : sqlite3.Cursor):
     INSERT INTO needed_tables VALUES 
         ('table','INFO','INFO',2,'CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT)'),
         ('table','Logs','Logs',4,'CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE)'),
-        ('table','Labels','Labels',6,'CREATE TABLE Labels(name TEXT, descripion TEXT)'),
+        ('table','Labels','Labels',6,'CREATE TABLE Labels(name TEXT, description TEXT)'),
         ('table','labeling','labeling',7,'CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels)')
     ;
     """
@@ -63,7 +66,7 @@ def __init_empty_sqlite_te_jlog_file(f : sqlite3.Connection):
                 ("version", "2.0"), 
                 ("description", "a file to write down text");
             CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE);
-            CREATE TABLE Labels(name TEXT, descripion TEXT);
+            CREATE TABLE Labels(name TEXT, description TEXT);
             CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);
             """)
         f.commit()
@@ -93,15 +96,25 @@ def create_file(path):
 
 
 class LogEntry:
-        def __init__(self, text, time_started, duration, commit_order, row_ID):
-            self.text = text
-            self.time_started = time_started
-            self.duration = duration
-            self.commit_order = commit_order
-            self.row_ID = row_ID
+        def __init__(self, text, time_started, duration_sec : float, commit_order, row_ID):
+            self.text : str = text
+            self.time_started : str = time_started
+            self.duration_sec : float = duration_sec
+            self.commit_order : int = commit_order
+            self.row_ID : int = row_ID
 
         def __str__(self):
-            return f"Jlog 2.0 entry: text:{self.text} time_started:{self.time_started} duration: {self.duration} commit_order: {self.commit_order} rowID: {self.row_ID}\n"
+            return f"Jlog 2.0 Log entry: text: {self.text} time_started: {self.time_started} duration: {self.duration_sec} commit_order: {self.commit_order} rowID: {self.row_ID}\n"
+
+class Label:
+        def __init__(self, name, description, rowID):
+            self.name = name
+            self.description = description
+            self.row_ID = rowID
+
+        def __str__(self):
+            return f"Jlog 2.0 Label entry: text: {self.name} description: {self.description} rowID: {self.row_ID}\n"
+
 
 class JLogFile:
     def __init__(self, path):
@@ -112,12 +125,16 @@ class JLogFile:
             raise Exception("not a jlog file")
         self.f = f
 
-    def insert_log(self, text : str, time_started : str, duration : float) -> bool:
+    def insert_log(self, text : str, time_started : str, duration : float) -> LogEntry| Literal[False]:
         try:
             logentry = self.f.execute("""
             INSERT INTO Logs(text, time_started, duration_sec, commit_order) 
             VALUES (?,?,?, (CASE WHEN (SELECT max(commit_order) FROM Logs) IS NULL THEN 0 ELSE (SELECT max(commit_order) + 1 FROM Logs) END))
             RETURNING text, time_started, duration_sec, commit_order, rowID""", (text, time_started, duration)).fetchall()
+            if(len(logentry) == 0):
+                log(0, "failed to insert log")
+                self.f.rollback()
+                return False
             if(len(logentry) > 1):
                 log(0, "ERROR, excpected only one log to be inserted\n")
                 self.f.rollback()
@@ -129,9 +146,72 @@ class JLogFile:
             log(0, "An Error occured while trying to insert a log: " + str(e.with_traceback()))
             return False
     
+    def create_label(self, name, description) -> Label|Literal[False]:
+        try:
+            labelentry = self.f.execute("""
+            INSERT INTO Labels(name, description) VALUES(?,?) RETURNING rowID,name,description;""", (name, description)).fetchall()
+            if(len(labelentry) == 0):
+                log(0, "ERROR failed to create label")
+                self.f.rollback()
+                return False
+            if(len(labelentry) > 1):
+                log(0, "UNEXPECTED ERROR: created more then one label... Rolling back")
+                self.f.rollback()
+                return False
+            labelentry = labelentry[0]
+            self.f.commit()
+            return Label(labelentry[1], labelentry[2], labelentry[0])
+        except Exception as e:
+            log(0, "AN ERROR occured while creating label " + str(e))
+            return False
+    def get_label_by(text = False, description = False, rowID = False) -> Label| Literal[False]:
+        pass
 
-def open_file(path):
-    return JLogFile(path)
+    def label_log(self, log : LogEntry, label: Label) -> bool:
+        if(log == None or label == None):
+            applog.log(0, "the provided log or label are None... cant label")
+            return False
+        try:
+            labelingentry = self.f.execute("""
+            WITH log as (SELECT rowID FROM Logs l WHERE 
+                l.text = ? AND 
+                l.duration_sec = ? AND 
+                l.time_started = ? AND 
+                l.commit_order = ? AND 
+                l.rowID = ?),
+            label as (SELECT rowID FROM Labels g WHERE 
+                g.name = ? AND
+                g.description = ? AND
+                g.rowID = ?)
+            INSERT INTO labeling (Log, label) SELECT log.rowID as Log, label.rowID as label FROM log, label RETURNING Log, label, rowID""",
+            (log.text,
+            log.duration_sec,
+            log.time_started, 
+            log.commit_order, 
+            log.row_ID, 
+            label.name, 
+            label.description, 
+            label.row_ID)).fetchall()
+            if(len(labelingentry) == 0):
+                applog.log(0, "could not label the provided log with said label\nlog: " + str(log) + "\nlabel: " + str(label))
+                self.f.rollback()
+                return False
+            if(len(labelingentry) > 1):
+                applog.log(0, "UNEXCPECTED ERROR more than one entry was labeld.... rolling back\n")
+                self.f.rollback()
+                return False
+            self.f.commit()
+            return True
+        except Exception  as e:
+            applog.log(0, "AN ERROR occured while writing the log " + str(e))
+
+
+
+def open_file(path) -> JLogFile|None:
+    try:
+        return JLogFile(path)
+    except Exception as e:
+        return None
 
 if __name__ == "__main__":
     open_file("foo.db")

@@ -8,7 +8,7 @@ CREATE TEMP TABLE needed_tables (
 INSERT INTO needed_tables VALUES 
     ('table','INFO','INFO',2,'CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT)'),
     ('table','Logs','Logs',4,'CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE)'),
-    ('table','Labels','Labels',6,'CREATE TABLE Labels(name TEXT, descripion TEXT)'),
+    ('table','Labels','Labels',6,'CREATE TABLE Labels(name TEXT, description TEXT)'),
     ('table','labeling','labeling',7,'CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels)')
 ;
 WITH 

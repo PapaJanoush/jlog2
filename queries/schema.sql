@@ -47,5 +47,5 @@ INSERT INTO INFO (key, value) VALUES
     ('version', '2.0'), 
     ('description', 'a file to write down text');
 CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE);
-CREATE TABLE Labels(name TEXT, descripion TEXT);
+CREATE TABLE Labels(name TEXT, description TEXT);
 CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);
