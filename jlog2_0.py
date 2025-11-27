@@ -6,6 +6,8 @@ import re
 def strlike(a : str, b : str) -> bool:
     blen = len(b)
     alen = len(a)
+    if(alen == 0):
+        return False
     if(alen > blen):
         return False
     for i in range(0, alen):
@@ -43,7 +45,7 @@ def jlogfilecli(jf : jfl.JLogFile):
             continue
         fstwd = words[0]
         if strlike(fstwd, "quit"):
-            log(0, "exiting jlof file")
+            log(0, "exiting jlog file")
             return True
         if fstwd == "log":
             start_time = time.time()
@@ -53,10 +55,12 @@ def jlogfilecli(jf : jfl.JLogFile):
                 continue
             end_time = time.time()
             elapsed_time = end_time - start_time
-            if not jf.insert_log(text, start_time_str, elapsed_time):
+            logentry = jf.insert_log(text, start_time_str, elapsed_time)
+            if not logentry:
                 print("FAIL")
             else:
-                print("success")
+                print(logentry)
+                print("SUCCESS")
         else:
             print("input not recognized as valid command")
 
@@ -85,6 +89,7 @@ while(True):
                 continue
             jlogfilecli(f)
         except Exception as e:
-            log(0, "ERROR while executing command open")
+            raise e
+            log(0, "ERROR while executing command open" + str(e))
     else:
         print("command not recognized")

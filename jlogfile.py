@@ -29,7 +29,6 @@ def check_valid_jlog_file_v2(f : sqlite3.Cursor):
     ;
     """
         table_checks = f.executescript(table_check_query1).execute(table_check_query2).fetchall()
-        #print(table_checks)
         no_errors = True
         for table_check in table_checks:
             if table_check[1] != True:
@@ -91,6 +90,19 @@ def create_file(path):
         log(0,e)
         return False
     
+
+
+class LogEntry:
+        def __init__(self, text, time_started, duration, commit_order, row_ID):
+            self.text = text
+            self.time_started = time_started
+            self.duration = duration
+            self.commit_order = commit_order
+            self.row_ID = row_ID
+
+        def __str__(self):
+            return f"Jlog 2.0 entry: text:{self.text} time_started:{self.time_started} duration: {self.duration} commit_order: {self.commit_order} rowID: {self.row_ID}\n"
+
 class JLogFile:
     def __init__(self, path):
         f = sqlite3.connect(path)
@@ -102,19 +114,24 @@ class JLogFile:
 
     def insert_log(self, text : str, time_started : str, duration : float) -> bool:
         try:
-            self.f.execute("""
+            logentry = self.f.execute("""
             INSERT INTO Logs(text, time_started, duration_sec, commit_order) 
-            VALUES (?,?,?, (CASE WHEN (SELECT max(commit_order) FROM Logs) IS NULL THEN 0 ELSE (SELECT max(commit_order) + 1 FROM Logs) END))""", (text, time_started, duration))
+            VALUES (?,?,?, (CASE WHEN (SELECT max(commit_order) FROM Logs) IS NULL THEN 0 ELSE (SELECT max(commit_order) + 1 FROM Logs) END))
+            RETURNING text, time_started, duration_sec, commit_order, rowID""", (text, time_started, duration)).fetchall()
+            if(len(logentry) > 1):
+                log(0, "ERROR, excpected only one log to be inserted\n")
+                self.f.rollback()
+                return False
+            logentry = logentry[0]
             self.f.commit()
-            return True
+            return LogEntry(logentry[0], logentry[1], logentry[2], logentry[3], logentry[4])
         except Exception as e:
-            log(0, "An Error occured while trying to insert a log: " + str(e))
+            log(0, "An Error occured while trying to insert a log: " + str(e.with_traceback()))
             return False
-
+    
 
 def open_file(path):
-    try:
-        return JLogFile(path)
-    except Exception as e:
-        log(0, "Error while trying to open jlog file: " + str(e))
-        return None
+    return JLogFile(path)
+
+if __name__ == "__main__":
+    open_file("foo.db")
