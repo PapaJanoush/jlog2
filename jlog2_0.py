@@ -195,7 +195,7 @@ import sys
 
 if __name__ == "__main__":
     filepath = None 
-    if sys.argv[1]:
+    if len(sys.argv) > 1:
         filepath = sys.argv[1]
         log(0, "filepath: " + filepath)
     if len(sys.argv) > 2:

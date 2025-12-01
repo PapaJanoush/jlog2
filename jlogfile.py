@@ -1,8 +1,8 @@
 from applog import log
 import applog
 import sqlite3
-import typing
 from typing import Literal
+import time
 
 def check_valid_jlog_file_v2(f : sqlite3.Cursor):
     try:
@@ -41,10 +41,10 @@ def check_valid_jlog_file_v2(f : sqlite3.Cursor):
             return False
         INFO_entries = f.execute("SELECT * FROM INFO").fetchall()
         expected_endtries = [("filetype", "jlog file"), ("version", "2.0"), ("description", "a file to write down text")]
-        if(len(INFO_entries) != len(expected_endtries)):
+        if(len(INFO_entries) <= len(expected_endtries)):
             log(0, "error in check_valid_jlog_file")
             return False
-        for i in range(0, len(INFO_entries)):
+        for i in range(0, len(expected_endtries)):
             if(INFO_entries[i] != expected_endtries[i]):
                 log(0,"error ....")
                 return False
@@ -53,7 +53,12 @@ def check_valid_jlog_file_v2(f : sqlite3.Cursor):
         log(0, "ERROR while checking if valid jlogfile")
         log(0,e)
         raise e
-def __init_empty_sqlite_te_jlog_file(f : sqlite3.Connection):
+    
+def __curtime_UTC_jlog2_format():
+    current_time = time.gmtime()
+    return time.strftime("%S:%M:%H:%d:%m:%Y UTC", current_time)
+
+def __init_empty_sqlite_jlog_file(f : sqlite3.Connection):
     try:
         entries = f.execute("SELECT * FROM sqlite_master").fetchall()
         if(len(entries) > 0):
@@ -69,11 +74,14 @@ def __init_empty_sqlite_te_jlog_file(f : sqlite3.Connection):
             CREATE TABLE Labels(name TEXT, description TEXT);
             CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);
             """)
+        f.execute("INSERT INTO INFO (key, value) VALUES ('date_created', ?)", (__curtime_UTC_jlog2_format(),))
         f.commit()
         return check_valid_jlog_file_v2(f)
     except Exception as e:
         log(0, "Exception occured in init_empty_jlog_file: " + str(e))
+        log(0, f"the file that you have to delete is called: {f} and has to be removed manually because this appliation does not remove files automatically")
         return False
+    
 def create_file(path):
     try:
         f = sqlite3.connect(path)
@@ -83,7 +91,7 @@ def create_file(path):
             for table in tables:
                 log(1, str(table))
             return False
-        success = __init_empty_sqlite_te_jlog_file(f)
+        success = __init_empty_sqlite_jlog_file(f)
         if not success:
             log(0, "something went wrong in init_empty_jlog_file in create_file")
             return False

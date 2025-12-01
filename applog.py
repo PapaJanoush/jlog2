@@ -27,4 +27,3 @@ applog = Log()
 
 def log(level, msg):
     applog.log(level,msg)    
-
