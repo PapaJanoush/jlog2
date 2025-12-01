@@ -64,7 +64,7 @@ def jlogfilecli(jf : jfl.JLogFile):
                 log(0,logentry)
                 activelog = logentry
                 for label in activelabels:
-                    if f.label_log(logentry, label) == False:
+                    if jf.label_log(logentry, label) == False:
                         log(0, "WARNING: failed to label this log with the following label: " + label)
                 log(0,"SUCCESS")
         if fstwd == "create_label":
@@ -77,7 +77,7 @@ def jlogfilecli(jf : jfl.JLogFile):
                 log(0, "Empty description..... aborting")
                 continue
             
-            label = f.create_label(name, description)
+            label = jf.create_label(name, description)
             if(label == False):
                 log(0, "could not create label")
                 continue 
@@ -149,31 +149,55 @@ def jlogfilecli(jf : jfl.JLogFile):
         else:
             log(0,"input not recognized as valid command")
 
-while(True):
-    command = input()
-    words = command.split(" ")
-    if len(words) < 0:
-        log(0,"no words found in your command")
-        continue
-    fstwd = words[0]
-    if strlike(fstwd, "help"):
-        print_help_for_start_menu()
-    elif fstwd == "create":
-        create_path = removeleadspaces(command[len(fstwd):])
-        log(0,"creating a jlog file v2.0 on: " +  create_path)
-        success = jfl.create_file(create_path)
-        if(success):
-            log(0, "SUCCESSFULL: created jlog file v2.0")
-        else:
-            log(0, "ERROR")
-    elif fstwd == "open":
+
+def main(filepath = None):
+    if filepath:
         try:
-            f = jfl.open_file(removeleadspaces(command[len(fstwd):]))
+            f = jfl.open_file(filepath)
             if(not f):
                 log(0, "could not open file")
-                continue
+                return
             jlogfilecli(f)
         except Exception as e:
             log(0, "ERROR while executing command open" + str(e))
-    else:
-        log(0,"command not recognized")
+        return
+
+    while(True):
+        command = input()
+        words = command.split(" ")
+        if len(words) < 0:
+            log(0,"no words found in your command")
+            continue
+        fstwd = words[0]
+        if strlike(fstwd, "help"):
+            print_help_for_start_menu()
+        elif fstwd == "create":
+            create_path = removeleadspaces(command[len(fstwd):])
+            log(0,"creating a jlog file v2.0 on: " +  create_path)
+            success = jfl.create_file(create_path)
+            if(success):
+                log(0, "SUCCESSFULL: created jlog file v2.0")
+            else:
+                log(0, "ERROR")
+        elif fstwd == "open":
+            try:
+                f = jfl.open_file(removeleadspaces(command[len(fstwd):]))
+                if(not f):
+                    log(0, "could not open file")
+                    continue
+                jlogfilecli(f)
+            except Exception as e:
+                log(0, "ERROR while executing command open" + str(e))
+        else:
+            log(0,"command not recognized")
+
+import sys 
+
+if __name__ == "__main__":
+    filepath = None 
+    if sys.argv[1]:
+        filepath = sys.argv[1]
+        log(0, "filepath: " + filepath)
+    if len(sys.argv) > 2:
+        log(0, "WARNING more than two arguments recieved ")
+    main(filepath)
