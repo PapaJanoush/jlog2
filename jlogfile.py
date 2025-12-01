@@ -51,7 +51,7 @@ def check_valid_jlog_file_v2(f : sqlite3.Cursor):
         return True
     except Exception as e:
         log(0, "ERROR while checking if valid jlogfile")
-        print(e)
+        log(0,e)
         raise e
 def __init_empty_sqlite_te_jlog_file(f : sqlite3.Connection):
     try:
@@ -113,8 +113,16 @@ class Label:
             self.row_ID = rowID
 
         def __str__(self):
-            return f"Jlog 2.0 Label entry: text: {self.name} description: {self.description} rowID: {self.row_ID}\n"
+            return f"Jlog 2.0 Label entry: text: {self.name} description: {self.description} rowID: {self.row_ID}"
 
+
+def fetch_exactly_one(cur : sqlite3.Cursor):
+    all = cur.fetchall()
+    if(len(all) == 0):
+        raise Exception("0 rows fetched from query")
+    if(len(all) > 1):
+        raise Exception("more than 1 row returned from fetch: " + str(all))
+    return all[0]
 
 class JLogFile:
     def __init__(self, path):
@@ -164,9 +172,15 @@ class JLogFile:
         except Exception as e:
             log(0, "AN ERROR occured while creating label " + str(e))
             return False
-    def get_label_by(text = False, description = False, rowID = False) -> Label| Literal[False]:
-        pass
-
+        
+    def get_label_by(self, name = False, description = False, rowID : int|Literal[False]  = False) -> Label| Literal[False]:
+        try:
+            label =  fetch_exactly_one(self.f.execute("SELECT name, description, rowID FROM labels WHERE (name = ? OR ?) AND (description = ? OR ?) AND (rowID = ? OR ?)", (str(name), name == False, str(description), description == False, rowID, rowID == False  )))
+            return Label(label[0], label[1], label[2])
+        except Exception as e: 
+            log(0, "AN ERROROCCURED while gettting a label in get_label_by: " + str(e))
+            return False
+    
     def label_log(self, log : LogEntry, label: Label) -> bool:
         if(log == None or label == None):
             applog.log(0, "the provided log or label are None... cant label")

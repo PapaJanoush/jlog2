@@ -22,7 +22,7 @@ def removeleadspaces(s: str) -> str:
 
     return ''
 def print_help_for_start_menu():
-    print("help not implemented yet")
+    log(0,"help not implemented yet")
 
 def __curtime_UTC():
     current_time = time.gmtime()
@@ -38,12 +38,12 @@ def __empty_text(s : str):
 def jlogfilecli(jf : jfl.JLogFile):
     log(0, "starting jlog file command line interface")
     activelog = None
-    activelabels = []
+    activelabels : list[jfl.Label] = []
     while(True):
         command = input()
         words = command.split(" ")
         if len(words) < 0:
-            print("no words found in your command")
+            log(0,"no words found in your command")
             continue
         fstwd = words[0]
         if strlike(fstwd, "quit"):
@@ -59,14 +59,14 @@ def jlogfilecli(jf : jfl.JLogFile):
             elapsed_time = end_time - start_time
             logentry = jf.insert_log(text, start_time_str, elapsed_time)
             if not logentry:
-                print("FAIL")
+                log(0,"FAIL")
             else:
-                print(logentry)
+                log(0,logentry)
                 activelog = logentry
                 for label in activelabels:
                     if f.label_log(logentry, label) == False:
                         log(0, "WARNING: failed to label this log with the following label: " + label)
-                print("SUCCESS")
+                log(0,"SUCCESS")
         if fstwd == "create_label":
             name = input("type in the name of the label: ")
             if(__empty_text(name)):
@@ -81,7 +81,7 @@ def jlogfilecli(jf : jfl.JLogFile):
             if(label == False):
                 log(0, "could not create label")
                 continue 
-            print(label)
+            log(0,label)
             addtolabels = False
             while(True):
                 addtolabels = input("type y to add this to the active labels type n to skip: ")
@@ -92,27 +92,75 @@ def jlogfilecli(jf : jfl.JLogFile):
                     break
                 else:
                     continue
-            print("SUCCESS")
+            log(0,"SUCCESS")
         elif fstwd == "active_labels":
             for label in activelabels:
-                print(label)
+                log(0,label)
         elif fstwd == "active_log":
-            print(activelog)
+            log(0,activelog)
+        elif fstwd == "labels":
+            for label in activelabels:
+                log(0,"[ACTIVE LABEL]" + str(label))
+            curlabel = jf.get_label_by(rowID=1)
+            if(curlabel == False):
+                #TODO if no label was found on rowID 1 we presume that there are no labels but this does not necessarily have to be
+                log(0, "No labels found.... this could also be a bug") #TODO fix the text once the bug has been fixed
+                continue
+            while(True):
+                log(0,"[CURRENT LABEL] " + str(curlabel))
+                command1 = input("command> ")
+                if command1 == "":
+                    continue
+                words = command1.split(" ")
+                fstwd = words[0]
+                if(strlike(fstwd, "quit")):
+                    log(0, "quit")
+                    break
+                elif strlike(fstwd, "previous"):
+                    newlabel = jf.get_label_by(rowID=curlabel.row_ID - 1)
+                    if(newlabel == False):
+                        #TODO this logic presumes that there are no gaps in the row ids but this may not be given!!!
+                        log(0, "no label found before this one")
+                        continue
+                    curlabel = newlabel   
+                elif strlike(fstwd, "next"):
+                    newlabel = jf.get_label_by(rowID=curlabel.row_ID + 1)
+                    if(newlabel == False):
+                        #TODO this logic presumes that there are no gaps in the row ids but this may not be given!!!
+                        log(0, "no label found after this one")
+                        continue
+                    curlabel = newlabel
+                elif strlike(fstwd, "add"):
+                    log(0, "adding the current label to the active labels")
+                    if curlabel not in activelabels:
+                        activelabels.append(curlabel)
+                    else:
+                        log(0, "label is already in active labels")
+                elif strlike(fstwd, "remove"):
+                    log(0, "removing the current label from the active labels")
+                    if curlabel in activelabels:
+                        activelabels.remove(curlabel)
+                    else:
+                        log(0, "label is not in active labels")
+                else:
+                    log(0, "command not recognized: " + str(command))
+
+                                 
         else:
-            print("input not recognized as valid command")
+            log(0,"input not recognized as valid command")
 
 while(True):
     command = input()
     words = command.split(" ")
     if len(words) < 0:
-        print("no words found in your command")
+        log(0,"no words found in your command")
         continue
     fstwd = words[0]
     if strlike(fstwd, "help"):
         print_help_for_start_menu()
     elif fstwd == "create":
         create_path = removeleadspaces(command[len(fstwd):])
-        print("creating a jlog file v2.0 on: " +  create_path)
+        log(0,"creating a jlog file v2.0 on: " +  create_path)
         success = jfl.create_file(create_path)
         if(success):
             log(0, "SUCCESSFULL: created jlog file v2.0")
@@ -128,4 +176,4 @@ while(True):
         except Exception as e:
             log(0, "ERROR while executing command open" + str(e))
     else:
-        print("command not recognized")
+        log(0,"command not recognized")

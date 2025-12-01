@@ -1,3 +1,6 @@
 putting all the queries in one python file 
 initializing the database correctly
+    - UNIQUE ATTRIBUTES
+        - the labeling table should be mas in such a way that the comobination of log and label should be unique and not occur twice
 a transaction object 
+get_label_by vs get_labels_by
