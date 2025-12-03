@@ -41,8 +41,8 @@ def check_valid_jlog_file_v2(f : sqlite3.Cursor):
             return False
         INFO_entries = f.execute("SELECT * FROM INFO").fetchall()
         expected_endtries = [("filetype", "jlog file"), ("version", "2.0"), ("description", "a file to write down text")]
-        if(len(INFO_entries) <= len(expected_endtries)):
-            log(0, "error in check_valid_jlog_file")
+        if(len(INFO_entries) < len(expected_endtries)):
+            log(0, f"error in check_valid_jlog_file: we have {len(expected_endtries)} expected entries that need to be present in the jlog file but there where only {len(INFO_entries)} entries in the INFO table of the file")
             return False
         for i in range(0, len(expected_endtries)):
             if(INFO_entries[i] != expected_endtries[i]):

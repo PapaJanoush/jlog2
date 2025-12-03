@@ -2,6 +2,9 @@ import jlogfile as jfl
 from applog import log
 import time 
 import re
+import sys 
+import subprocess
+import os
 
 def strlike(a : str, b : str) -> bool:
     blen = len(b)
@@ -35,6 +38,19 @@ def __empty_text(s : str):
         return True 
     return False
 
+
+#executes a text editor that writes the log to a file. then the content of that text file gets read 
+def __input_text(command : list[str], filepath :str):
+    # stop the thread until the prcess has been executed
+    outfile = open(filepath, "w+")
+    outfile.close()
+    subprocess.run(command)
+    outfile = open(filepath, "r")
+    ret = outfile.read()
+    outfile.close()
+    return ret
+
+
 def jlogfilecli(jf : jfl.JLogFile):
     log(0, "starting jlog file command line interface")
     activelog = None
@@ -49,10 +65,10 @@ def jlogfilecli(jf : jfl.JLogFile):
         if strlike(fstwd, "quit"):
             log(0, "exiting jlog file")
             return True
-        if fstwd == "log":
+        elif fstwd == "log":
             start_time = time.time()
             start_time_str = __curtime_UTC()
-            text = input("type your text: ")
+            text = __input_text(["nvim",  "tmpjlogtext.txt"], "tmpjlogtext.txt")
             if(__empty_text(text)):
                 continue
             end_time = time.time()
@@ -67,7 +83,7 @@ def jlogfilecli(jf : jfl.JLogFile):
                     if jf.label_log(logentry, label) == False:
                         log(0, "WARNING: failed to label this log with the following label: " + label)
                 log(0,"SUCCESS")
-        if fstwd == "create_label":
+        elif fstwd == "create_label":
             name = input("type in the name of the label: ")
             if(__empty_text(name)):
                 log(0, "Empty name.... aborting")
@@ -143,9 +159,7 @@ def jlogfilecli(jf : jfl.JLogFile):
                     else:
                         log(0, "label is not in active labels")
                 else:
-                    log(0, "command not recognized: " + str(command))
-
-                                 
+                    log(0, "command not recognized: " + str(command))                       
         else:
             log(0,"input not recognized as valid command")
 
@@ -171,6 +185,10 @@ def main(filepath = None):
         fstwd = words[0]
         if strlike(fstwd, "help"):
             print_help_for_start_menu()
+        if strlike(fstwd, "quit"):
+            log(0, "closing application ...")
+            exit(0)
+            break
         elif fstwd == "create":
             create_path = removeleadspaces(command[len(fstwd):])
             log(0,"creating a jlog file v2.0 on: " +  create_path)
@@ -191,7 +209,6 @@ def main(filepath = None):
         else:
             log(0,"command not recognized")
 
-import sys 
 
 if __name__ == "__main__":
     filepath = None 

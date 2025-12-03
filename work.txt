@@ -5,3 +5,4 @@ initializing the database correctly
 a transaction object 
 get_label_by vs get_labels_by
 programm arguments
+undhardcode the texteditor that gets executed when getting the text
