@@ -6,3 +6,11 @@ a transaction object
 get_label_by vs get_labels_by
 programm arguments
 undhardcode the texteditor that gets executed when getting the text
+wenn es einen fehler beim öffnen von einem file gab dann soll dieser file wieder deleted werden
+fix remove
+    - did i mean the remove command in the cli? 
+    - what is wrong with the command
+allow peopole to see logs 
+putting logs inside of a context
+    - commenting feature 
+make the text attribute more comparable

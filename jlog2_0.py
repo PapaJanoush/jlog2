@@ -51,10 +51,17 @@ def __input_text(command : list[str], filepath :str):
     return ret
 
 
-def jlogfilecli(jf : jfl.JLogFile):
+def jlogfilecli(jf : jfl.JLogFile, labelnames : list[str]):
     log(0, "starting jlog file command line interface")
     activelog = None
     activelabels : list[jfl.Label] = []
+    for labelname in labelnames:
+        label= jf.get_label_by(name=labelname)
+        if(not label):
+            log(0, f"there was a issue when searching for the label {labelname}")
+            continue
+        activelabels.append(label)
+        log(0, f"added label: {labelname}")
     while(True):
         command = input()
         words = command.split(" ")
@@ -164,16 +171,21 @@ def jlogfilecli(jf : jfl.JLogFile):
             log(0,"input not recognized as valid command")
 
 
-def main(filepath = None):
+def main():
+    filepath = None 
+    if len(sys.argv) > 1:
+        filepath = sys.argv[1]
+        log(0, "filepath: " + filepath)
+    labels = sys.argv[2:]
     if filepath:
         try:
             f = jfl.open_file(filepath)
             if(not f):
                 log(0, "could not open file")
                 return
-            jlogfilecli(f)
+            jlogfilecli(f, labels)
         except Exception as e:
-            log(0, "ERROR while executing command open" + str(e))
+            log(0, "ERROR while executing command open: " + str(e))
         return
 
     while(True):
@@ -211,10 +223,4 @@ def main(filepath = None):
 
 
 if __name__ == "__main__":
-    filepath = None 
-    if len(sys.argv) > 1:
-        filepath = sys.argv[1]
-        log(0, "filepath: " + filepath)
-    if len(sys.argv) > 2:
-        log(0, "WARNING more than two arguments recieved ")
-    main(filepath)
+    main()

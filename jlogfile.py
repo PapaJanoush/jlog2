@@ -124,6 +124,15 @@ class Label:
             return f"Jlog 2.0 Label entry: text: {self.name} description: {self.description} rowID: {self.row_ID}"
 
 
+class ValueRange: 
+    def __init__(self, value):
+        self.max = self.min = value
+    def __init__(self, min, max):
+        if(type(min) != type(max)):
+            raise TypeError("error in valuerange: the type of min is not the same as the type fo max")
+        self.max = max
+        self.min = min
+
 def fetch_exactly_one(cur : sqlite3.Cursor):
     all = cur.fetchall()
     if(len(all) == 0):
@@ -161,7 +170,13 @@ class JLogFile:
         except Exception as e:
             log(0, "An Error occured while trying to insert a log: " + str(e.with_traceback()))
             return False
+        
+    def get_log_by(text : str|None| Literal[False] = False, time_started : str|None|Literal[False]  = False, duration : ValueRange| float | Literal[False] = False, commit_order : ValueRange | int | Literal[False] = False , rowID : ValueRange | int | Literal[False] = False):
+        if():
+            #TODO implement
+            pass
     
+
     def create_label(self, name, description) -> Label|Literal[False]:
         try:
             labelentry = self.f.execute("""
@@ -226,6 +241,7 @@ class JLogFile:
             return True
         except Exception  as e:
             applog.log(0, "AN ERROR occured while writing the log " + str(e))
+
 
 
 
