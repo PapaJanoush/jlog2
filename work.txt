@@ -13,4 +13,22 @@ fix remove
 allow peopole to see logs 
 putting logs inside of a context
     - commenting feature 
-make the text attribute more comparable
+make the date attribute more comparable
+
+WORKING ON THE FOLLOWING 
+    - the data parameter provided to insert_log method of the jlogfile module should not get provided a string but rather get provided a time object... or whait.. no maybe perhaps we should accept both
+    - opening a jlog file should be considerate of previous versions
+    - thinking about how version work in order to develop a sound programm logic that can easily be extended for further versions 
+        - i dont want to rewrite logic for checking if a programm is in a certain old version!!!!
+            - this can become a absolute nightmare when you have many verions already!!!
+        - there is the aproach of simply developing a method that checks if a file is exactly in some certain version and doing that for every version that exists 
+            - i am interested in knowing if there is not a better approach than that 
+        - there are further headaches 
+            - what if a file is valid in many different versions? 
+                - generally what if a file is valid in two distinct file formats?
+                    - maybe the odds of that happening are neglegibly low but this question is one that one should tacle rather early instead of having big problems in the future 
+        - there are also thoughts to be had about how a file can be not exactly in the correct format for a certain version but it is verry close to that version. perhaps so close that that slight imperfections wont bother the normal operatoin of the programm 
+            - a fitting example for this would be the date format.
+                - what if a file is supposed to be in the newest version but some of the dates are still in the format of an older version 
+                    - if we are just inserting new logs this wont bother 
+                    - if we are looking at old logs and sorting them by date we might get a problem, depending on how smart the programm is this might be fixable

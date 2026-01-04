@@ -27,9 +27,16 @@ def removeleadspaces(s: str) -> str:
 def print_help_for_start_menu():
     log(0,"help not implemented yet")
 
-def __curtime_UTC():
+def __curtime_dbformated_v2_0():
     current_time = time.gmtime()
     return time.strftime("%S:%M:%H:%d:%m:%Y UTC", current_time)
+
+def __curtime_dbformated_v2_1():
+    current_time = time.gmtime()
+    #implemented according to the following standard
+    #YYYY-MM-DDThh:mm:ssTZD 
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", current_time)
+
 
 def __empty_text(s : str):
     if len(s) == 0:
@@ -74,7 +81,7 @@ def jlogfilecli(jf : jfl.JLogFile, labelnames : list[str]):
             return True
         elif fstwd == "log":
             start_time = time.time()
-            start_time_str = __curtime_UTC()
+            start_time_str = __curtime_dbformated_v2_0()
             text = __input_text(["nvim",  "tmpjlogtext.txt"], "tmpjlogtext.txt")
             if(__empty_text(text)):
                 continue

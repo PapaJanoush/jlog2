@@ -4,7 +4,13 @@ import sqlite3
 from typing import Literal
 import time
 
-def check_valid_jlog_file_v2(f : sqlite3.Cursor):
+NEWEST_JLOG_VERSION = "2.1"
+
+#returns
+#True if it is a valid file in the newest version
+#False if it not a valid jlog file
+#string with the jlog file if it is a VALID jlog file in the older version
+def check_valid_jlog_file_newest_version(f : sqlite3.Cursor) -> bool|str:
     try:
         table_check_query1 = """
     CREATE TEMP TABLE needed_tables (
@@ -40,24 +46,46 @@ def check_valid_jlog_file_v2(f : sqlite3.Cursor):
         if no_errors == False:
             return False
         INFO_entries = f.execute("SELECT * FROM INFO").fetchall()
-        expected_endtries = [("filetype", "jlog file"), ("version", "2.0"), ("description", "a file to write down text")]
+        VERSION_ENTRY_NAME = "version"
+        NEWEST_VERSION = "2.1"
+        expected_endtries = [("filetype", "jlog file"), (VERSION_ENTRY_NAME, NEWEST_VERSION), ("description", "a file to write down text")]
         if(len(INFO_entries) < len(expected_endtries)):
             log(0, f"error in check_valid_jlog_file: we have {len(expected_endtries)} expected entries that need to be present in the jlog file but there where only {len(INFO_entries)} entries in the INFO table of the file")
             return False
+
+        #IMPORTANT STATE VARIABLE DONT FORGET IT WHEN DOING CHANGES
+        ok = True
+        file_version = None
+
         for i in range(0, len(expected_endtries)):
+            if(INFO_entries[i][0] ==  VERSION_ENTRY_NAME):
+                file_version = INFO_entries[i][1]
+                log(0, f"the file says its version is: {file_version}")
+                if(file_version != NEWEST_VERSION):
+                    log(0, f"the version is not the NEWEST ONE which is: {NEWEST_VERSION}!")
+                    ok = False
             if(INFO_entries[i] != expected_endtries[i]):
-                log(0,"error ....")
-                return False
+                log(0,f"error expected the {i}th entry in the databases INFO table of the file to be: {expected_endtries[i]} but instead it was {INFO_entries[i]}")
+                ok = False
+
+        if not ok:
+            return False
         return True
     except Exception as e:
         log(0, "ERROR while checking if valid jlogfile")
         log(0,e)
         raise e
     
-def __curtime_UTC_jlog2_format():
-    current_time = time.gmtime()
+def __time_UTC_jlog2_0_format(current_time : time.struct_time = time.gmtime()):
     return time.strftime("%S:%M:%H:%d:%m:%Y UTC", current_time)
 
+def __time_UTC_jlog2_1_format(current_time : time.struct_time = time.gmtime()):
+    #implemented according to the following standard
+    #YYYY-MM-DDThh:mm:ssTZD 
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", current_time)
+
+
+#TODO
 def __init_empty_sqlite_jlog_file(f : sqlite3.Connection):
     try:
         entries = f.execute("SELECT * FROM sqlite_master").fetchall()
@@ -74,9 +102,9 @@ def __init_empty_sqlite_jlog_file(f : sqlite3.Connection):
             CREATE TABLE Labels(name TEXT, description TEXT);
             CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);
             """)
-        f.execute("INSERT INTO INFO (key, value) VALUES ('date_created', ?)", (__curtime_UTC_jlog2_format(),))
+        f.execute("INSERT INTO INFO (key, value) VALUES ('date_created', ?)", (__time_UTC_jlog2_0_format(),))
         f.commit()
-        return check_valid_jlog_file_v2(f)
+        return check_valid_jlog_file_v2_1(f)
     except Exception as e:
         log(0, "Exception occured in init_empty_jlog_file: " + str(e))
         log(0, f"the file that you have to delete is called: {f} and has to be removed manually because this appliation does not remove files automatically")
@@ -144,14 +172,15 @@ def fetch_exactly_one(cur : sqlite3.Cursor):
 class JLogFile:
     def __init__(self, path):
         f = sqlite3.connect(path)
-        valid = check_valid_jlog_file_v2(f)
+        valid = check_valid_jlog_file_v2_1(f)
         if(not valid):
             log(0, f"file on {path} is not a valid jlog file v2")
             raise Exception("not a jlog file")
         self.f = f
 
-    def insert_log(self, text : str, time_started : str, duration : float) -> LogEntry| Literal[False]:
+    def insert_log(self, text : str, time_started_t : time.struct_time, duration : float) -> LogEntry| Literal[False]:
         try:
+            time_started = __time_UTC_jlog2_0_format(time_started_t)
             logentry = self.f.execute("""
             INSERT INTO Logs(text, time_started, duration_sec, commit_order) 
             VALUES (?,?,?, (CASE WHEN (SELECT max(commit_order) FROM Logs) IS NULL THEN 0 ELSE (SELECT max(commit_order) + 1 FROM Logs) END))
