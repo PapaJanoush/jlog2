@@ -1,3 +1,6 @@
+from io import *
+import io
+import os 
 from applog import log
 import applog
 import sqlite3
@@ -5,6 +8,11 @@ from typing import Literal
 import time
 
 NEWEST_JLOG_VERSION = "2.1"
+
+INFO_TABLE_VERSION_KEY = "version"
+#TODO time has been changed to datetime
+INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY = "datetime_updated_to_2.1"
+INFO_TABLE_TIME_CREATED_KEY = 'datetime_created'
 
 #returns
 #True if it is a valid file in the newest version
@@ -75,15 +83,111 @@ def check_valid_jlog_file_newest_version(f : sqlite3.Cursor) -> bool|str:
         log(0, "ERROR while checking if valid jlogfile")
         log(0,e)
         raise e
-    
-def __time_UTC_jlog2_0_format(current_time : time.struct_time = time.gmtime()):
-    return time.strftime("%S:%M:%H:%d:%m:%Y UTC", current_time)
+
+
+#see https://strftime.org/ documentation
+__time_UTC_jlog2_0_scheme =  "%S:%M:%H:%d:%m:%Y UTC" # according to the documentation this string constant in length! wich is usefull for reading values!
+
+def __time_UTC_jlog2_0_format(time : time.struct_time = time.gmtime()) -> str:
+    return time.strftime(__time_UTC_jlog2_0_scheme, time)
+
+def __jlog2_0_format_time_UTC(time_str):
+    return time.strptime(time_str, __time_UTC_jlog2_0_scheme)
+
+__time_UTC_jlog2_1_scheme = "%Y-%m-%dT%H:%M:%SZ" # accoding to strftime documentation this string is of constant length !
 
 def __time_UTC_jlog2_1_format(current_time : time.struct_time = time.gmtime()):
     #implemented according to the following standard
-    #YYYY-MM-DDThh:mm:ssTZD 
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", current_time)
+    #YYYY-MM-DDThh:mm:ssZ 
+    #see: https://www.w3.org/TR/NOTE-datetime
+    return time.strftime(__time_UTC_jlog2_1_scheme, current_time)
 
+def __jlog2_1_format_time_UTC(time_str : str):
+    return time.strptime(time_str, __time_UTC_jlog2_1_scheme)
+
+class opend_file:
+    def __init__(self, fd, abspath):
+        self.fd = fd 
+        self.absolutepath = abspath 
+
+    def open(fullpath, mode):
+        fullpath = os.path.abspath(fullpath)
+        fd = io.open(fullpath, mode)
+        return opend_file(fd, fullpath)
+
+def update_v0_to_v1_nochecks(file : opend_file):
+    try:
+        with sqlite3.connect(file.absolutepath) as conn:
+            #TODO update INFO table
+            conn.execute("BEGIN TRANSACTION EXCLUSIVE")
+            cur_time : str = __time_UTC_jlog2_1_format()
+            # update version number and store when the version was updated
+            conn.execute("UPDATE INFO SET value = ? WHERE key = ?", (NEWEST_JLOG_VERSION, INFO_TABLE_VERSION_KEY, ))
+            #TODO ensure that this key is NOT inside of the version2.0 file
+            conn.execute("INSERT INTO INFO(key, value) VALUES (?,?);", (INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY, cur_time))
+            # rename the "date_created" attribute to "time_created"
+            _, time_created_old_format = conn.execute("SELECT * FROM INFO WHERE key = ?", ('date_created'))
+            conn.execute("DELETE FROM INFO WHERE key = 'date_created'")
+            #TODO ensure that this key is NOT inside of the version2.0 file
+            tm = __jlog2_0_format_time_UTC(time_created_old_format)
+            time_created_new_format = __time_UTC_jlog2_1_format(tm)
+            _tm = __jlog2_1_format_time_UTC(time_created_new_format)
+            if(tm != _tm):
+                raise Exception(f"TIME FORMAT ISSUE: {time_created_old_format} != {time_created_new_format}")
+            conn.execute("INSERT INTO INFO(key, value) VALUES(?, ?)", (INFO_TABLE_TIME_CREATED_KEY, time_created_new_format))
+
+            #TODO update Log table
+            #TODO commit_order now has a unique constraint
+            old_commit_order_name = "old_commit_order_" + __time_UTC_jlog2_1_format()
+            #TODO check for injection potential
+            conn.executescript(
+                f"ALTER TABLE Logs RENAME COLUMN commit_order TO {old_commit_order_name};"
+                "ALTER TABLE Logs ADD COLUMN commit_order INTEGER NOT NULL UNIQUE;")
+            #TODO update the values
+            #this may fail if the unique constraint is violated
+            #TODO new format for the time: 
+            conn.executescript(""
+                f"UPDATE Logs SET commit_order = {old_commit_order_name}, time_started = strftime(time_started, substr(15, 4) || '-' || substr(time_started, 12,2) || '-' || substr(time_started, 9,2) || 'T' || substr(time_started, 6, 2) || ':' || substr(time_started, 3, 2) ||':'|| substr(time_started, 0, 2))")
+            #TODO update Labels and labeling table if they exist?
+            old_labels_name = "old_labels_" + __time_UTC_jlog2_1_format()
+            # TODO security checks
+            conn.executescript("" \
+            f"ALTER TABLE Labels RENAME TO {old_labels_name}"
+            "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, desscription));"
+            )
+                #TODO this is not yet said in the documentation of the 2_1 format but it is a good idea to make the combination of name and description of a label unique
+    except Exception as e:
+        log(0, f"ERROR WHILE UPDATIONG FILE FROM VERSION 2.0 to version 2.1: {e}")
+
+def update_v0_to_v1(file : opend_file):
+    #TODO check that the file is in a absoluteley CORRECT FILE FORMAT, no checks should be skipped
+    # TODO translate the database to new format
+    # TODO  check that it is valid in the newest format
+    
+#returns None if the file is not in one of the versions between v0 untill the newest version of jlog version 2
+def determine_version_v0_till_newest(f : opend_file) -> str | None:
+    with sqlite3.connect(f.absolutepath) as conn:
+    #TODO verify that this is actually checking if the connection opend successfully 
+        if conn.Error:
+            log(0, f"could not oppen sqlite3 database. Error: {conn.Error}")
+            #TODO does the connection still get closed now?
+            return
+        #TODO perhaps we should check first if the INFO table exists and is in the right scheme
+        try:
+            versionentrys =  conn.execute("SELECT * FROM INFO WHERE key = ?", (INFO_TABLE_VERSION_KEY)).fetchall()
+        except Exception as e :
+            log(0, f"there was a error while trying to read the version from the INFO table: {e}")
+            #TODO same isse here does the connection get closed properly
+            return
+        if(len(versionentrys) != 1):
+            log(0, f"the ammount of entrys retrieved by the query that is supposed to read the version number was not 1 but was {len(versionentrys)}")
+            return 
+        assert(versionentrys[0] == INFO_TABLE_VERSION_KEY)
+        return versionentrys[1]
+
+def determine_version(file :  opend_file) -> str | None:
+    version = determine_version_v0_till_newest(file)
+    return version
 
 #TODO
 def __init_empty_sqlite_jlog_file(f : sqlite3.Connection):
@@ -102,9 +206,13 @@ def __init_empty_sqlite_jlog_file(f : sqlite3.Connection):
             CREATE TABLE Labels(name TEXT, description TEXT);
             CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);
             """)
+        #TODO instead of using a key named date_created the version 2.1 uses a key time_created
         f.execute("INSERT INTO INFO (key, value) VALUES ('date_created', ?)", (__time_UTC_jlog2_0_format(),))
         f.commit()
-        return check_valid_jlog_file_v2_1(f)
+        success = check_valid_jlog_file_newest_version(f)
+        if not success:
+            log(0, "UNEXCpeCTED ERROR: tryed to initialize a jlog file but after initialization the check if the file is correct did not pass :(")
+        return success
     except Exception as e:
         log(0, "Exception occured in init_empty_jlog_file: " + str(e))
         log(0, f"the file that you have to delete is called: {f} and has to be removed manually because this appliation does not remove files automatically")
@@ -172,10 +280,10 @@ def fetch_exactly_one(cur : sqlite3.Cursor):
 class JLogFile:
     def __init__(self, path):
         f = sqlite3.connect(path)
-        valid = check_valid_jlog_file_v2_1(f)
+        valid = check_valid_jlog_file_newest_version(f)
         if(not valid):
-            log(0, f"file on {path} is not a valid jlog file v2")
-            raise Exception("not a jlog file")
+            log(0, f"file on {path} is not a valid jlog 2 file VERSION: {NEWEST_JLOG_VERSION}")
+            raise Exception("not a jlog file in the newest version")
         self.f = f
 
     def insert_log(self, text : str, time_started_t : time.struct_time, duration : float) -> LogEntry| Literal[False]:
@@ -273,12 +381,15 @@ class JLogFile:
 
 
 
-
+#opens the file at the given path 
+# returns a JLogFile if successful a string if the version is not the newest one and None if it is not a jlog file
 def open_file(path) -> JLogFile|None:
     try:
         return JLogFile(path)
     except Exception as e:
-        return None
+        log(0, f"a error occured while opening the jlog file: {e}")
+        jlog_version = determine_version()
+        return jlog_version
 
 if __name__ == "__main__":
     open_file("foo.db")

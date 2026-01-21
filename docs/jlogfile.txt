@@ -12,6 +12,9 @@ the table INFO has to contain the following entries encoded in UTF-8
     - key: "version"    value: "2.0"
     - key: "description"   value: "a file to write down text"
 
+the INFO table can also contain the follwoing entries
+    - key: "date_created" value: <a string storing the time that the jlog was created>
+
 LOGS should caputre the following 
     - the text in UTF-8
     - when the log was written
@@ -20,7 +23,15 @@ LOGS should caputre the following
         - even if the current time is not avalible you should be able to somewhat know when it wass written by beeing able to see the logs that where inserted before this log
     - author labels / who wrote it 
     - labeling logs
-    - 
+
+Label table:
+    the Label table should be created with this query:
+    "CREATE TABLE Labels(name TEXT, description TEXT);"
+
+labeling table: 
+    the labeling table should be created with this query:
+    "CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);"
+                
 
 
 in version 2.0 the table logs consist of the following entries 
