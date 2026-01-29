@@ -5,6 +5,8 @@ import re
 import sys 
 import subprocess
 import os
+import reservedfile
+import filemanager as fm
 
 def strlike(a : str, b : str) -> bool:
     blen = len(b)
@@ -225,6 +227,48 @@ def main():
                 jlogfilecli(f)
             except Exception as e:
                 log(0, "ERROR while executing command open" + str(e))
+        elif fstwd == "upgrade":
+            file2up_abspath = os.path.abspath(removeleadspaces(command[len(fstwd):]))
+            concent = input(f"are you sure you want to check if this is a jlog file and upgrade it if it is not in the newest version?")
+            if concent != "yes":
+                continue
+            new_file_abspath = os.path.abspath(input("when upgrading a new copy of your file will be created and updated. your curent file should stay intact. you can delete your current file once the update completed successfully. please type in where to create the new file: "))
+            file2up_lock_grant, err = fm.grant_lock_file(file2up_abspath)
+            if err != None:
+                log(0, f"ERROR while upgrading: {err}")
+                continue
+            with file2up_lock_grant: 
+                version = jfl.determine_version(file2up_lock_grant)
+                if version == None:
+                    log(0, "the file you want to upgrade does not seem to be a valid jlog file")
+                    continue
+                if version == jfl.NEWEST_JLOG_VERSION:
+                    log(0, "the file you want to upgrade already is in the latest version")
+                    continue
+                
+                new_f = open(new_file_abspath, "xb")
+                #TODO is this order ok? first opening the file and then locking it? does fcntl guarantee that it kicked out all other processed if it succeeds?
+                new_f_lock_grant, err = fm.grant_lock_file(new_file_abspath)
+                if err != None:
+                    #TODO do the continue statements still exit through the context manager?
+                    log(0, f"ERROR while upgrading: {err}")
+                    continue
+                with new_f_lock_grant:
+                    reserved_current_file = open(file2up_abspath, "rb")
+                    while True:
+                        chunk = reserved_current_file.read(1024)
+                        if not chunk:
+                            break
+                        new_f.write(chunk)
+                    #as a safetey mechanism we close the old file so it cant be accidentally used 
+                    reserved_current_file.close()
+                    new_f.close()
+                    err = jfl.upgrade_to_latest_version(new_f_lock_grant)
+                    if err:
+                        log(0, f"ERROR while upgrading file: {err}")
+
+                
+
         else:
             log(0,"command not recognized")
 

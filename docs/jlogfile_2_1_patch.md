@@ -57,7 +57,7 @@ a jlog v2.1 file needs to contain at least the following two tables:
     optional entries in the INFO table 
         - key: "datetime_created" value: <the datetime when the file was created(more accurateley the time that file creation was started) in the TIME_REP1 fromat (see DATA REPRESENTATION FORMATS)>
         - key: "creation_version" value: <the version string of the version that the file was originally created in>
-        - key: "datetime_updated_to_2.1" value: <the datetime at witch the update to version 2.1 was finished. datetime represeted in the TIME_REP1 format>
+        - key: "datetime_updated_to_2.1" value: <the datetime at witch the update to version 2.1 FINISHED!! datetime represeted in the TIME_REP1 format> 
 
 #### Logs table:
     The Logs table should have at least the collumns and constrains as a table created by the following query: 
@@ -136,7 +136,7 @@ a jlog v2.1 file needs to contain at least the following two tables:
         - Labels table, a table that stores labels that we use to label the logs 
             the Label table should be created with this query:
             "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, desscription));"
-            -TODO think abouot unique constraints                             
+            -TODO think about unique constraints                             
         - labeling table, a table that serves as a relation betwenn Labels and Logs
             the labeling table should be created with this query:
             "CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);"
@@ -150,7 +150,7 @@ a jlog v2.1 file needs to contain at least the following two tables:
         - for a start it could be more conveninent to start out with just a notion of relation. the notion of two logs having to do with eachother 
 
     -TODO a mockup table for comments might look something like this:
-        "CREATE TABLE continues (continues REFERNCES Logs, continuation REFERENCES Logs, references TEXT, referenced_as TEXT)
+        "CREATE TABLE references (refed REFERNCES Logs, refere REFERENCES Logs, referencing TEXT, referenced_as TEXT)
 
     
 #### GROUPING EXTENSION
@@ -234,3 +234,14 @@ what is the difference between labels and comments
         - but labels also CAN ADD valuable information to logs 
             - for example geographical labels might help pinpoint the place where the log was writen 
             - generally meta data that is not stored in the log it self can be added via comments and via labels 
+
+    what about when you want to add a reference between two logs at a later point in time?
+        - first we need to understand why you add that reference 
+        - if you are adding the reference because you forgot to add it earlyer then this should be fine 
+        - if you are adding the reference because you are realising that two things are related then this is a different story
+            - you are NOT adding a reference in the sense that you "intend to specify ('objectiveley') that the thing you are currently writing is extending/building upon/continuin/referencing something in the past
+            - you are making a personal judgement that the machine looking at the jlog should know that these two things are related.
+            - we are saying these things have to do with eachother?
+                - what do they have to do with eachother?
+
+                

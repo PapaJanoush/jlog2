@@ -6,7 +6,9 @@ a transaction object
 get_label_by vs get_labels_by
 programm arguments
 undhardcode the texteditor that gets executed when getting the text
-wenn es einen fehler beim öffnen von einem file gab dann soll dieser file wieder deleted werden
+wenn es einen fehler beim öffnen von einem file gab dann soll dieser file wieder deleted werden?
+thinking about atomicity and the fact that after the jlog file has been checked for beeing in a valid format another programm might completely ruin the jlogfile!!
+    - a thing that lies at the center of this is the fact that we dont directly interact with the sqlite file but rather interact with it via a sqlite connection 
 fix remove
     - did i mean the remove command in the cli? 
     - what is wrong with the command
@@ -14,6 +16,12 @@ allow peopole to see logs
 putting logs inside of a context
     - commenting feature 
 make the date attribute more comparable
+
+
+test file locking 
+
+find out how to deal with when the file gets deleted 
+
 
 WORKING ON THE FOLLOWING 
     - the data parameter provided to insert_log method of the jlogfile module should not get provided a string but rather get provided a time object... or whait.. no maybe perhaps we should accept both

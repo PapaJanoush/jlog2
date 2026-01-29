@@ -6,13 +6,28 @@ import applog
 import sqlite3
 from typing import Literal
 import time
+import filemanager as fm
 
-NEWEST_JLOG_VERSION = "2.1"
+JLOG2_0_VERSIONSTR = "2.0" 
+JLOG2_1_VERSIONSTR = "2.1"
 
+
+JLOG_2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = 'time_started'
+
+
+#TODO verify that these veriables NEVER CHANGE AT RUNTIME TO PREVENT SQL INJECTIONS
+#TODO if i am not mistaken sqlite does not allow prepared statement parameters as names for tables r collumns
 INFO_TABLE_VERSION_KEY = "version"
 #TODO time has been changed to datetime
-INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY = "datetime_updated_to_2.1"
-INFO_TABLE_TIME_CREATED_KEY = 'datetime_created'
+JLOG2_1_INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY = "datetime_updated_to_2.1"
+JLOG2_1_INFO_TABLE_TIME_CREATED_KEY = 'datetime_created'
+JLOG_2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = JLOG_2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME
+
+
+NEWEST_JLOG_VERSION = JLOG2_1_VERSIONSTR
+NEWEST_JLOG_VERSION_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = JLOG_2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME
+
+
 
 #returns
 #True if it is a valid file in the newest version
@@ -105,26 +120,20 @@ def __time_UTC_jlog2_1_format(current_time : time.struct_time = time.gmtime()):
 def __jlog2_1_format_time_UTC(time_str : str):
     return time.strptime(time_str, __time_UTC_jlog2_1_scheme)
 
-class opend_file:
-    def __init__(self, fd, abspath):
-        self.fd = fd 
-        self.absolutepath = abspath 
+def check_valid_jlog_file_for_update_from_v2_0_to_v2_1(f): #TODO type hinting 
+    try: 
+        with sqlite3.connect(f.abspath) as conn:
+            conn.execute("BEGIN TRANSACTION EXCLUSIVE") #TODO
+    except:
+        pass #TODO 
 
-    def open(fullpath, mode):
-        fullpath = os.path.abspath(fullpath)
-        fd = io.open(fullpath, mode)
-        return opend_file(fd, fullpath)
-
-def update_v0_to_v1_nochecks(file : opend_file):
+def update_v0_to_v1_nochecks(file): # TODO type hinting 
     try:
-        with sqlite3.connect(file.absolutepath) as conn:
+        with sqlite3.connect(file.abspath) as conn:
             #TODO update INFO table
             conn.execute("BEGIN TRANSACTION EXCLUSIVE")
-            cur_time : str = __time_UTC_jlog2_1_format()
+            update_start_datetime : str = __time_UTC_jlog2_1_format() 
             # update version number and store when the version was updated
-            conn.execute("UPDATE INFO SET value = ? WHERE key = ?", (NEWEST_JLOG_VERSION, INFO_TABLE_VERSION_KEY, ))
-            #TODO ensure that this key is NOT inside of the version2.0 file
-            conn.execute("INSERT INTO INFO(key, value) VALUES (?,?);", (INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY, cur_time))
             # rename the "date_created" attribute to "time_created"
             _, time_created_old_format = conn.execute("SELECT * FROM INFO WHERE key = ?", ('date_created'))
             conn.execute("DELETE FROM INFO WHERE key = 'date_created'")
@@ -134,47 +143,58 @@ def update_v0_to_v1_nochecks(file : opend_file):
             _tm = __jlog2_1_format_time_UTC(time_created_new_format)
             if(tm != _tm):
                 raise Exception(f"TIME FORMAT ISSUE: {time_created_old_format} != {time_created_new_format}")
-            conn.execute("INSERT INTO INFO(key, value) VALUES(?, ?)", (INFO_TABLE_TIME_CREATED_KEY, time_created_new_format))
+            conn.execute("INSERT INTO INFO(key, value) VALUES(?, ?)", (JLOG2_1_INFO_TABLE_TIME_CREATED_KEY, time_created_new_format))
 
             #TODO update Log table
             #TODO commit_order now has a unique constraint
-            old_commit_order_name = "old_commit_order_" + __time_UTC_jlog2_1_format()
+            old_commit_order_name = "old_commit_order_deprectaded_since_update_to_version_2.1"
+            old_time_started_name = "old_time_started_deprectaded_since_update_to_version_2.1"
             #TODO check for injection potential
             conn.executescript(
                 f"ALTER TABLE Logs RENAME COLUMN commit_order TO {old_commit_order_name};"
-                "ALTER TABLE Logs ADD COLUMN commit_order INTEGER NOT NULL UNIQUE;")
+                f"ALTER TABLE Logs RENAME COLUMN {JLOG_2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TO {old_time_started_name};"
+                "ALTER TABLE Logs ADD COLUMN commit_order INTEGER NOT NULL UNIQUE;"
+                f"ALTER TABLE Logs ADD COLUMN {JLOG_2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TEXT")
             #TODO update the values
             #this may fail if the unique constraint is violated
             #TODO new format for the time: 
             conn.executescript(""
-                f"UPDATE Logs SET commit_order = {old_commit_order_name}, time_started = strftime(time_started, substr(15, 4) || '-' || substr(time_started, 12,2) || '-' || substr(time_started, 9,2) || 'T' || substr(time_started, 6, 2) || ':' || substr(time_started, 3, 2) ||':'|| substr(time_started, 0, 2))")
+                f"UPDATE Logs SET commit_order = {old_commit_order_name}, time_started = strftime({__time_UTC_jlog2_1_scheme}, substr({old_time_started_name}, 15, 4) || '-' || substr({old_time_started_name}, 12,2) || '-' || substr({old_time_started_name}, 9,2) || 'T' || substr({old_time_started_name}, 6, 2) || ':' || substr({old_time_started_name}, 3, 2) ||':'|| substr({old_time_started_name}, 0, 2))")
             #TODO update Labels and labeling table if they exist?
-            old_labels_name = "old_labels_" + __time_UTC_jlog2_1_format()
-            # TODO security checks
+            old_labels_name = "old_Labels_deprectaded_since_update_to_version_2.1"
             conn.executescript("" \
-            f"ALTER TABLE Labels RENAME TO {old_labels_name}"
+            f"ALTER TABLE Labels RENAME TO {old_labels_name};"
             "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, desscription));"
+            f"INSERT INTO Labels SELECT * FROM {old_labels_name};"
             )
-                #TODO this is not yet said in the documentation of the 2_1 format but it is a good idea to make the combination of name and description of a label unique
+            # the labeling table stays the same 
+            #TODO ensure that this key is NOT inside of the version2.0 file
+            conn.execute("UPDATE INFO SET value = ? WHERE key = ?", (NEWEST_JLOG_VERSION, INFO_TABLE_VERSION_KEY, ))
+            #TODO ensure that this key is NOT inside of the version2.0 file
+            #TODO should this be the datetime that the update started or the datetime that the update was finished
+            conn.execute("INSERT INTO INFO(key, value) VALUES (?,?);", (JLOG2_1_INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY, update_start_datetime))
+            conn.execute("COMMIT TRANSACTION;")
+            # changes should already have been commited but we can do it again to be sure since commit does not throw an exception
+            conn.commit()
     except Exception as e:
         log(0, f"ERROR WHILE UPDATIONG FILE FROM VERSION 2.0 to version 2.1: {e}")
 
-def update_v0_to_v1(file : opend_file):
+def update_v2_0_to_v2_1_lossles(file): #TODO type hinting 
     #TODO check that the file is in a absoluteley CORRECT FILE FORMAT, no checks should be skipped
     # TODO translate the database to new format
     # TODO  check that it is valid in the newest format
-    
+    pass
+
+def __sqlite_errstr(err : sqlite3.Error):
+    return f"sqlite errcode: {err.sqlite_errorcode}, errorname: {err.sqlite_errorname}"
+
 #returns None if the file is not in one of the versions between v0 untill the newest version of jlog version 2
-def determine_version_v0_till_newest(f : opend_file) -> str | None:
-    with sqlite3.connect(f.absolutepath) as conn:
-    #TODO verify that this is actually checking if the connection opend successfully 
-        if conn.Error:
-            log(0, f"could not oppen sqlite3 database. Error: {conn.Error}")
-            #TODO does the connection still get closed now?
-            return
+def determine_version_v0_till_newest(f : fm.lock_grant) -> str | None: #TODO do type hinting for this function 
+    with sqlite3.connect(f.abspath) as conn:
+        #TODO verify that this is actually checking if the connection opend successfully
         #TODO perhaps we should check first if the INFO table exists and is in the right scheme
         try:
-            versionentrys =  conn.execute("SELECT * FROM INFO WHERE key = ?", (INFO_TABLE_VERSION_KEY)).fetchall()
+            versionentrys =  conn.execute("SELECT * FROM INFO WHERE key = ?;", (INFO_TABLE_VERSION_KEY, )).fetchall()
         except Exception as e :
             log(0, f"there was a error while trying to read the version from the INFO table: {e}")
             #TODO same isse here does the connection get closed properly
@@ -182,10 +202,11 @@ def determine_version_v0_till_newest(f : opend_file) -> str | None:
         if(len(versionentrys) != 1):
             log(0, f"the ammount of entrys retrieved by the query that is supposed to read the version number was not 1 but was {len(versionentrys)}")
             return 
+        versionentrys = versionentrys[0]
         assert(versionentrys[0] == INFO_TABLE_VERSION_KEY)
         return versionentrys[1]
 
-def determine_version(file :  opend_file) -> str | None:
+def determine_version(file : fm.lock_grant) -> str | None:
     version = determine_version_v0_till_newest(file)
     return version
 
@@ -388,8 +409,195 @@ def open_file(path) -> JLogFile|None:
         return JLogFile(path)
     except Exception as e:
         log(0, f"a error occured while opening the jlog file: {e}")
-        jlog_version = determine_version()
-        return jlog_version
+        return None
+
+
+# when upgrading a file we want a file that is the upgrade from a old format to the newest format
+# this upgrade procedure NEEDS to be easily adaptable to upgrade to newer versions of jlog that might come in the future
+# the upgrade NEEDS to guarantee the following principles
+    # in case ANY failure occurs the unupgraded version file needs to be recoverable from the files that are now stored on disk!!!!!
+        #TODO what do we mean by recoverable 
+
+# there are two aproaches to this problem
+# approach 1:
+"""
+    we implement methods that update a given file to the next version
+    when updating we execute these methods one after another on the file 
+    PROS:
+        easyer development
+            adding a new version means that one just needs to add one new method that updates from the previously most recent file format to the most recent file format
+        less buggs 
+            because we have to rewrite less there is a smaller likeleyhood of a mistake beeing made 
+    CONS:
+        inefficiency/unnecessary writes
+            a method that directly translates a file of 10th most recent version to the most recent version will verry likeley do less write operations
+            than doing ten upgrades over the file 
+
+        atomicity between methods:
+            we either need some way of ensuring atomicity in between methods so that we can recover the original version of the file if something fails
+            else we run into the following problem:
+            say we have versions v1 v2 and v3 with v3 beeing the newest 
+                - let the upgrade from v1 to v2 as well as the upgrade from v2 to v3 be atomic
+                - if we want to upgrade version v1 to version v3 and the upgrade form v2 to v3 fails then we MAY not be able to revover version v1
+                    - say version v1 saves texts and dates and version 2 only saves texts then we cant revocer version 1 from version 2
+
+        potential loss of information
+            say we have versions v1 v2 and v3 with v3 beeing the newest 
+                - let the upgrade from v1 to v2 as well as the upgrade from v2 to v3 be atomic
+                - if we want to upgrade version v1 to version v3 and the upgrade form v2 to v3 fails then we MAY not be able to revover version v1
+                    - say version v1 saves texts and dates and version 2 only saves texts and version 3 stores texts dates and authors
+                    - if we then update a v1 file to v3 we use dates infromations in the upgrade from v1 to v2 and therefore the dates iformation in version 3 does ot contain the dates inforation stored in version 1
+
+        
+"""
+#approach 2:
+"""
+    write new upgrade methods for upgrading every verision to the new newest version once a new newest version is introduced
+
+    PROS:
+        efficiency
+    CONS: 
+        effort safetey
+        safetey
+
+"""
+#approach3
+"""
+    approach 1 but we are not "restricted" to impement only methods from one version 2 aanother
+    we build up a DAG Graph that
+        each node represents a version 
+        each edge represents a implemented update method that updates a file from one format to another
+            every edge (A,B) also stores if the conversion from A to B is lossles, ergo if we can recover all the infromation stored in A from the jlog versio B (provided that you dont start modifying the B file)
+                TODO define what exactly we mean by information 
+    on can then do a depth first search to try to find a lossles path of converting a file of version C to a file of version D 
+    (during development it would also be a good idea if there to check if all files that can theoretically be losslessly converted from one type to antoher actually can be losslessly converted)
+    a interesting question here is about how/if we should guarantee that no matter what path you take to convert or unconvert a file the result stays the same 
+    TODO It should be noted that as of right no i consider it ok a upgrade from one file version to another "increases information" 
+        - for example says i upgrade from version v2 to v3 and in the v3 file we store the new information that the file was updated from version v2 to v3 at datetime X    
+
+    we need atomicity
+        either the update happend or did not happen 
+            A file that is in a inbetween state between two versions CAN NOT BE CONSIDERD VALID IN ANY OF THE TWO VERSIONS
+    when a upgrade fails we want to be able to recover a valid file (either in the version prior to the update or in the version we are updating to)
+        - this means:
+            i open a file. Its not a valid jlog file in any version. I need to see if it is a "in between" file for a update between versions and recover a valid file(either in the version prior to the update or in the version we are updating to)
+    
+    what version should a file recover to?
+        depending on the way you implemented updating ans when the failure occured it is not possible to decide always
+        one thing that is interesting thinking about is specifying/standardizig the update process
+            - if programms implement the updating process differently then they cant recover eachoters "in between" files
+            another thing that is interessting to think about is that in case of a failure it should be as easy as possible for a user to realize that there has been a failure when updating 
+                - for example if backup information for a file is stored somewhere is could be preferable to store it besides the file itself so that if a failure happens and the user looks at the file he also sees a file beside it with a telling name that indicates that there has been a failure             
+"""
+
+
+import typing 
+from typing import Callable
+
+class conversion():
+    def __init__(self, func, frm, to, lossless):
+        self.converter : Callable[[fm.lock_grant], tuple[Exception|None]] = func #TODO do the typehinting for a secure converter function that can convert any file to another file 
+        self.conv_from : str = frm 
+        self.conv_to : str = to 
+        self.lossless : str = lossless
+
+class conversions_graph():
+
+    def __init__(self, conversions):
+        #TODO make this a hash map
+        self.versions : dict[str, dict[str, list[conversion]]] = {}
+        self.conversions = []
+        self.INGOING = "ingoing"
+        self.OUTGOING = "outgoing"
+        for conv in conversions:
+            self.add(conv)
+
+
+    # this builds up a graph structure that does not get modifyed
+    def add(s, conv_opt : conversion) -> typing.Self:
+        if conv_opt == None:
+            return s
+        #TODO see if this check is ok, i mean maybe there are other values besides none that we should check for 
+        if conv_opt.conv_from == None or conv_opt.conv_to == None or conv_opt.converter == None:
+            return s        
+        s.conversions.append(conv_opt)
+        frm = conv_opt.conv_from
+        if frm not in s.versions:
+            s.versions[frm] = {s.INGOING: [], s.OUTGOING: []}
+        frm_node = s.versions[frm]
+        frm_node[s.OUTGOING].append(conv_opt)
+        to = conv_opt.conv_to
+        if to not in s.versions: 
+            s.versions[to] = {s.INGOING : [], s.OUTGOING: []}
+        to_node = s.versions[to]
+        to_node[s.INGOING].append(conv_opt)
+    
+    def get_conversions_from(s, version) -> list[conversion]: 
+        return s.versions[version][s.OUTGOING]
+    
+    def get_conversions_to(s, version):
+        return s.versions[version][s.INGOING]
+
+conv_options = conversions_graph([
+    conversion(update_v2_0_to_v2_1_lossles, JLOG2_0_VERSIONSTR, JLOG2_1_VERSIONSTR, lossless=True)    
+])
+
+def __filter_conversions(edges : list[conversion], lossless) -> list[conversion]:
+    res : list[conversion] = []
+    for e in edges:
+        if e.lossless == lossless:
+            res.append(e)
+    return res
+
+#TODO this algorithm assumes no modification of the graph at runtime
+def find_shortest_lossless_conversion_path(conv_opts : conversions_graph, frm, to) -> list[conversion] | Exception: 
+    if to not in conv_opts.versions:
+        return Exception(f"the version you want to find a upgrade path to: \"{to}\" does not exist")
+    if frm not in conv_opts.versions:
+        return Exception(f"the version you want to find a upgrade path to: \"{frm}\" does not exist")
+    if frm == to:
+        return []
+    searched_nodes : map[str]= {frm: None}
+    discovery_edges = __filter_conversions(conv_opts.get_conversions_from(frm), True)
+    
+    while True:
+        print(discovery_edges)
+        new_discovered_edges = []
+        if len(discovery_edges) == 0:
+            return Exception(f"could not find any lossless upgrade path in upgrade possibilities that the application has for now")
+        for e in discovery_edges:
+            if e.conv_to == to:
+                res = [e]
+                cur = e.conv_from
+                while(cur != frm):
+                    newe : conversion = searched_nodes[cur]
+                    res.append(newe)
+                    cur = newe.conv_from
+                res.reverse()
+                print("DEBUG RETURNING THIS SHIT: " + str(res))
+                return res
+            if e.conv_to in searched_nodes:
+                continue
+            new_edges = __filter_conversions(conv_opts.get_conversions_from(e.conv_to), True)
+            new_discovered_edges += new_edges
+            searched_nodes[e.conv_to] = e
+        discovery_edges = new_discovered_edges
+
+def upgrade_to_latest_version(lock_grant : fm.lock_grant) -> Exception|None:
+    cur_version = determine_version(lock_grant)
+    conversions = find_shortest_lossless_conversion_path(conv_options, cur_version, NEWEST_JLOG_VERSION)
+    if conversions == []:
+        return None
+    if isinstance(conversions, Exception):
+        return Exception(f"Error, could not find upgrade path. The Error is: {conversions}")
+    for conv in conversions:
+        f, err = conv.converter(lock_grant) #TODO this depends on the call strucutre of the converter, if the arguments of the converter change this has to be updates
+        if err:
+            return (None, err)
+    #TODO what about ensuring that a file stays locked between conversions so no shit can happen?
+    return  
+
+
 
 if __name__ == "__main__":
     open_file("foo.db")
