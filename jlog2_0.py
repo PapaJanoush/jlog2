@@ -5,7 +5,6 @@ import re
 import sys 
 import subprocess
 import os
-import reservedfile
 import filemanager as fm
 
 def strlike(a : str, b : str) -> bool:
@@ -266,6 +265,8 @@ def main():
                     err = jfl.upgrade_to_latest_version(new_f_lock_grant)
                     if err:
                         log(0, f"ERROR while upgrading file: {err}")
+                    else:
+                        log(0, "UPDATE COMPLETED :)")
 
                 
 

@@ -68,7 +68,8 @@ a jlog v2.1 file needs to contain at least the following two tables:
         - a collumn time_started with affinity type of TEXT
         - a collumn duration_sec with the affinity type REAL
         - a collumn commit_order with the affinity type INTEGER 
-            - with the NOT NULL and the UNIQUE CONSTRAINT
+            - with the NOT NULL
+            - and a UNIQUE INDEX
 
     Each entry in the Logs table represents a piece of text writen at some time
         - the text is stored inside the TEXT attribute with in UTF-8 encoding
@@ -245,3 +246,6 @@ what is the difference between labels and comments
                 - what do they have to do with eachother?
 
                 
+
+TODO add documentation to the old_commit_order and the old_time_started because both these fields get modified in the upgrade
+    it could be nice to document where these fields should be stored

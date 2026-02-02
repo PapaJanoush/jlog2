@@ -7,6 +7,7 @@ import sqlite3
 from typing import Literal
 import time
 import filemanager as fm
+import traceback
 
 JLOG2_0_VERSIONSTR = "2.0" 
 JLOG2_1_VERSIONSTR = "2.1"
@@ -106,7 +107,7 @@ __time_UTC_jlog2_0_scheme =  "%S:%M:%H:%d:%m:%Y UTC" # according to the document
 def __time_UTC_jlog2_0_format(time : time.struct_time = time.gmtime()) -> str:
     return time.strftime(__time_UTC_jlog2_0_scheme, time)
 
-def __jlog2_0_format_time_UTC(time_str):
+def __jlog2_0_format_time_UTC(time_str : str):
     return time.strptime(time_str, __time_UTC_jlog2_0_scheme)
 
 __time_UTC_jlog2_1_scheme = "%Y-%m-%dT%H:%M:%SZ" # accoding to strftime documentation this string is of constant length !
@@ -120,51 +121,255 @@ def __time_UTC_jlog2_1_format(current_time : time.struct_time = time.gmtime()):
 def __jlog2_1_format_time_UTC(time_str : str):
     return time.strptime(time_str, __time_UTC_jlog2_1_scheme)
 
-def check_valid_jlog_file_for_update_from_v2_0_to_v2_1(f): #TODO type hinting 
-    try: 
-        with sqlite3.connect(f.abspath) as conn:
-            conn.execute("BEGIN TRANSACTION EXCLUSIVE") #TODO
-    except:
-        pass #TODO 
+# revieces a connection that is already doing a transaction
+def check_valid_jlog_file_v2_0(f : sqlite3.Cursor) -> Exception|None: #TODO type hinting 
+    try:
+        table_check_query1 = """
+    CREATE TEMP TABLE needed_tables (
+        type TEXT,
+        name TEXT,
+        tbl_name TEXT,
+        rootpage integer,
+        sql TEXT
+    );
+    INSERT INTO needed_tables VALUES 
+        ('table','INFO','INFO',2,'CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT)'),
+        ('table','Logs','Logs',4,'CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE)'),
+        ('table','Labels','Labels',6,'CREATE TABLE Labels(name TEXT, description TEXT)'),
+        ('table','labeling','labeling',7,'CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels)')
+    ;
+    """
+        table_check_query2 = """
+    WITH 
+    all_tables AS (SELECT * FROM sqlite_master WHERE type = 'table')
+    SELECT 
+        r.tbl_name as tbl_name, 
+        CASE WHEN r.sql = l.sql THEN true ELSE false END as found, 
+        CASE WHEN r.sql = l.sql THEN 'success' ELSE ('could not find: ' || r.tbl_name) END as message
+        FROM all_tables as l RIGHT OUTER JOIN needed_tables as r ON l.sql = r.sql AND l.tbl_name = r.tbl_name
+    ;
+    """
+        table_checks = f.executescript(table_check_query1).execute(table_check_query2).fetchall()
+        estr = None
+        for table_check in table_checks:
+            if table_check[1] != True:
+                estr = f"the table {table_check[0]} could not be found"
+                log(0, f"ERROR: {estr}")        
+        if estr != None:
+            return Exception(estr)
+        
+        INFO_entries = f.execute("SELECT * FROM INFO").fetchall()
+        VERSION_ENTRY_NAME = "version"
+        expected_endtries = [("filetype", "jlog file"), (VERSION_ENTRY_NAME, JLOG2_0_VERSIONSTR), ("description", "a file to write down text")]
+        if(len(INFO_entries) < len(expected_endtries)):
+            estr = f"error in check_valid_jlog_file: we have {len(expected_endtries)} expected entries that need to be present in the jlog file but there where only {len(INFO_entries)} entries in the INFO table of the file"
+            log(0, estr)
+            return Exception(estr)
 
-def update_v0_to_v1_nochecks(file): # TODO type hinting 
+        #IMPORTANT STATE VARIABLE DONT FORGET IT WHEN DOING CHANGES
+        ok = True
+        e = Exception
+        file_version = None
+
+        for i in range(0, len(expected_endtries)):
+            if(INFO_entries[i][0] == VERSION_ENTRY_NAME):
+                file_version = INFO_entries[i][1]
+                log(0, f"the file says its version is: {file_version}")
+                if(file_version != JLOG2_0_VERSIONSTR):
+                    log(0, f"the version is not the NEWEST ONE which is: {JLOG2_0_VERSIONSTR}!")
+                    ok = False
+                    e = Exception(f"the version is not the NEWEST ONE which is: {JLOG2_0_VERSIONSTR}!")
+            if(INFO_entries[i] != expected_endtries[i]):
+                log(0,f"error expected the {i}th entry in the databases INFO table of the file to be: {expected_endtries[i]} but instead it was {INFO_entries[i]}")
+                ok = False
+                e = Exception(f"error expected the {i}th entry in the databases INFO table of the file to be: {expected_endtries[i]} but instead it was {INFO_entries[i]}")
+
+        if not ok:
+            return e
+        
+        #TODO should we also test if the ime is in valid format?
+        return None
+    except Exception as e:
+        log(0, "ERROR while checking if valid jlogfile")
+        log(0,e)
+        raise e
+
+# accepts an already opend connection
+def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | None:
+    """
+    Validates if a SQLite database conforms to JLOG file format version 2.1.
+    
+    Args:
+        conn: An already opened sqlite3.Cursor object
+    
+    Returns:
+        None if valid, Exception describing the validation error otherwise
+    """
+    try:
+        # Check if INFO table exists
+        result = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='INFO'"
+        ).fetchone()
+        
+        if not result:
+            return Exception("Missing required table: INFO")
+        
+        # Verify INFO table was created with exact SQL
+        expected_info_sql = "CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT)"
+        #TODO check this
+        actual_sql = result[0]
+        if actual_sql != expected_info_sql:
+            return Exception(f"INFO table schema mismatch. Expected: '{expected_info_sql}', Got: '{actual_sql}'")
+        
+        # Check required INFO entries
+        required_info = {
+            "filetype": "jlog file",
+            "version": "2.1",
+            "description": "a file to write down text"
+        }
+        
+        for key, expected_value in required_info.items():
+            result = conn.execute(
+                "SELECT value FROM INFO WHERE key = ?", (key,)
+            ).fetchone()[0]
+            
+            if not result:
+                return Exception(f"Missing required INFO entry: key='{key}'")
+            
+            if result != expected_value:
+                return Exception(
+                    f"Invalid INFO entry for key='{key}'. Expected: '{expected_value}', Got: '{result}'"
+                )
+        
+        # Check if Logs table exists        
+        result = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='Logs'"
+        ).fetchone()[0]
+        
+        if not result:
+            return Exception("Missing required table: Logs")
+        
+        # Verify Logs table columns using PRAGMA (reflects current state)
+        pragma_result = conn.execute("PRAGMA table_info(Logs)").fetchall()
+        # pragma_result format: (cid, name, type, notnull, dflt_value, pk)
+        
+        if not pragma_result:
+            return Exception("Unable to read Logs table schema")
+        
+        column_info = {row[1]: {
+            'type': row[2],
+            'notnull': row[3],
+            'dflt_value': row[4],
+            'pk': row[5],
+        } for row in pragma_result}
+        
+        # Check required columns with correct types
+        expected_columns = {
+            'text': 'TEXT',
+            'time_started': 'TEXT',
+            'duration_sec': 'REAL',
+            'commit_order': 'INTEGER'
+        }
+        
+        for col_name, expected_type in expected_columns.items():
+            if col_name not in column_info:
+                estr = f"Could not find required column: {col_name} inside of the existing collumns: {column_info}"
+                return Exception(estr)
+            
+            actual_type = column_info[col_name]['type']
+            # SQLite affinity: REAL can be stored as FLOAT
+            if expected_type == 'REAL' and actual_type in ['REAL', 'FLOAT']:
+                continue
+            if actual_type != expected_type:
+                return Exception(
+                    f"Logs table column '{col_name}' has wrong type. Expected: {expected_type}, Got: {actual_type}"
+                )
+        
+        # Check commit_order has NOT NULL constraint
+        if column_info['commit_order']['notnull'] != 1:
+            return Exception(f"Logs table commit_order column missing NOT NULL constraint: {column_info}")
+        
+        # Check commit_order has UNIQUE constraint
+        # PRAGMA index_list shows all indexes on the table
+        index_list = conn.execute("PRAGMA index_list(Logs)").fetchall()
+        # index_list format: (seq, name, unique, origin, partial)
+        
+        # see if there is a unique index for the commit_order column
+        commit_order_has_unique = False
+        for index in index_list:
+            if str(index[2])=="1": # if the index is unique
+                # get more information about that index
+                index_name = index[1]
+                index_info = conn.execute(f"PRAGMA index_info('{index_name}')").fetchall()
+                
+                # Check if it's a single-column index on commit_order
+                if len(index_info) == 1 and index_info[0][2] == 'commit_order':
+                    commit_order_has_unique = True
+                    break
+        
+        if not commit_order_has_unique:
+            return Exception(f"Logs table commit_order column missing UNIQUE constraint inside of the indexes: {index_list}")
+        
+        # All checks passed
+        return None
+        
+    except sqlite3.Error as e:
+        return Exception(f"SQLite error during validation: {traceback.format_exception(e)}")
+    except Exception as e:
+        return Exception(f"Unexpected error during validation: {traceback.format_exception(e)}")
+
+
+def update_v2_0_to_v2_1_lossles(file) -> Exception| None: #TODO type hinting 
+    #TODO check that the file is in a absoluteley CORRECT FILE FORMAT, no checks should be skipped
+    # TODO translate the database to new format
+    # TODO  check that it is valid in the newest format
     try:
         with sqlite3.connect(file.abspath) as conn:
             #TODO update INFO table
             conn.execute("BEGIN TRANSACTION EXCLUSIVE")
+            err = check_valid_jlog_file_v2_0(conn)
+            if err != None:
+                log(0, f"ERROR while updating jlog file from verion 2.0 to 2.1: {err}")
+                conn.execute("ROLLBACK;")
+                conn.rollback()
+                return Exception(f"ERROR while updating jlog file from verion 2.0 to 2.1: {err}")
+            log(0, "starting to update the file")
             update_start_datetime : str = __time_UTC_jlog2_1_format() 
             # update version number and store when the version was updated
             # rename the "date_created" attribute to "time_created"
-            _, time_created_old_format = conn.execute("SELECT * FROM INFO WHERE key = ?", ('date_created'))
-            conn.execute("DELETE FROM INFO WHERE key = 'date_created'")
+            time_created_old_format = conn.execute("SELECT value FROM INFO WHERE key = ?", ('date_created', )).fetchall()[0][0]
             #TODO ensure that this key is NOT inside of the version2.0 file
             tm = __jlog2_0_format_time_UTC(time_created_old_format)
             time_created_new_format = __time_UTC_jlog2_1_format(tm)
             _tm = __jlog2_1_format_time_UTC(time_created_new_format)
             if(tm != _tm):
                 raise Exception(f"TIME FORMAT ISSUE: {time_created_old_format} != {time_created_new_format}")
+            conn.execute("DELETE FROM INFO WHERE key = 'date_created'")
             conn.execute("INSERT INTO INFO(key, value) VALUES(?, ?)", (JLOG2_1_INFO_TABLE_TIME_CREATED_KEY, time_created_new_format))
 
             #TODO update Log table
             #TODO commit_order now has a unique constraint
-            old_commit_order_name = "old_commit_order_deprectaded_since_update_to_version_2.1"
-            old_time_started_name = "old_time_started_deprectaded_since_update_to_version_2.1"
+            old_commit_order_name = "old_commit_order_deprectaded_since_update_to_version_2_1"
+            old_time_started_name = "old_time_started_deprectaded_since_update_to_version_2_1"
             #TODO check for injection potential
             conn.executescript(
                 f"ALTER TABLE Logs RENAME COLUMN commit_order TO {old_commit_order_name};"
                 f"ALTER TABLE Logs RENAME COLUMN {JLOG_2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TO {old_time_started_name};"
-                "ALTER TABLE Logs ADD COLUMN commit_order INTEGER NOT NULL UNIQUE;"
+                f"ALTER TABLE Logs ADD COLUMN commit_order INTEGER NOT NULL DEFAULT (67);"
+                # add a unique constraint
                 f"ALTER TABLE Logs ADD COLUMN {JLOG_2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TEXT")
             #TODO update the values
             #this may fail if the unique constraint is violated
             #TODO new format for the time: 
             conn.executescript(""
-                f"UPDATE Logs SET commit_order = {old_commit_order_name}, time_started = strftime({__time_UTC_jlog2_1_scheme}, substr({old_time_started_name}, 15, 4) || '-' || substr({old_time_started_name}, 12,2) || '-' || substr({old_time_started_name}, 9,2) || 'T' || substr({old_time_started_name}, 6, 2) || ':' || substr({old_time_started_name}, 3, 2) ||':'|| substr({old_time_started_name}, 0, 2))")
+                f"UPDATE Logs SET commit_order = {old_commit_order_name}, time_started = strftime('{__time_UTC_jlog2_1_scheme}', substr({old_time_started_name}, 16, 4) || '-' || substr({old_time_started_name}, 13,2) || '-' || substr({old_time_started_name}, 10,2) || 'T' || substr({old_time_started_name}, 7, 2) || ':' || substr({old_time_started_name}, 4, 2) ||':'|| substr({old_time_started_name}, 1, 2))"
+            )
+            conn.execute("CREATE UNIQUE INDEX idx_commit_order ON Logs(commit_order);")
             #TODO update Labels and labeling table if they exist?
-            old_labels_name = "old_Labels_deprectaded_since_update_to_version_2.1"
+            old_labels_name = "old_Labels_deprectaded_since_update_to_version_2_1"
             conn.executescript("" \
             f"ALTER TABLE Labels RENAME TO {old_labels_name};"
-            "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, desscription));"
+            "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, description));"
             f"INSERT INTO Labels SELECT * FROM {old_labels_name};"
             )
             # the labeling table stays the same 
@@ -173,20 +378,18 @@ def update_v0_to_v1_nochecks(file): # TODO type hinting
             #TODO ensure that this key is NOT inside of the version2.0 file
             #TODO should this be the datetime that the update started or the datetime that the update was finished
             conn.execute("INSERT INTO INFO(key, value) VALUES (?,?);", (JLOG2_1_INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY, update_start_datetime))
+            err = __check_valid_jlog_file_version_2_1(conn)
+            if err != None:
+                log(0, f"ERROR while updating jlog file from version 2_0 to version 2_1 while checking if it is a valid file in version 2.1: {err}")
+                conn.execute("ROLLBACK;")
+                conn.rollback()
+                return Exception(f"ERROR while updating jlog file from version 2_0 to version 2_1: {traceback.format_exception(err)}")
             conn.execute("COMMIT TRANSACTION;")
             # changes should already have been commited but we can do it again to be sure since commit does not throw an exception
             conn.commit()
     except Exception as e:
-        log(0, f"ERROR WHILE UPDATIONG FILE FROM VERSION 2.0 to version 2.1: {e}")
-
-def update_v2_0_to_v2_1_lossles(file): #TODO type hinting 
-    #TODO check that the file is in a absoluteley CORRECT FILE FORMAT, no checks should be skipped
-    # TODO translate the database to new format
-    # TODO  check that it is valid in the newest format
+        log(0, f"ERROR WHILE UPDATING FILE FROM VERSION 2.0 to version 2.1: {traceback.format_exception(e)}")
     pass
-
-def __sqlite_errstr(err : sqlite3.Error):
-    return f"sqlite errcode: {err.sqlite_errorcode}, errorname: {err.sqlite_errorname}"
 
 #returns None if the file is not in one of the versions between v0 untill the newest version of jlog version 2
 def determine_version_v0_till_newest(f : fm.lock_grant) -> str | None: #TODO do type hinting for this function 
@@ -326,7 +529,7 @@ class JLogFile:
             self.f.commit()
             return LogEntry(logentry[0], logentry[1], logentry[2], logentry[3], logentry[4])
         except Exception as e:
-            log(0, "An Error occured while trying to insert a log: " + str(e.with_traceback()))
+            log(0, "An Error occured while trying to insert a log: " + str(traceback.format_exception(e)))
             return False
         
     def get_log_by(text : str|None| Literal[False] = False, time_started : str|None|Literal[False]  = False, duration : ValueRange| float | Literal[False] = False, commit_order : ValueRange | int | Literal[False] = False , rowID : ValueRange | int | Literal[False] = False):
@@ -591,9 +794,9 @@ def upgrade_to_latest_version(lock_grant : fm.lock_grant) -> Exception|None:
     if isinstance(conversions, Exception):
         return Exception(f"Error, could not find upgrade path. The Error is: {conversions}")
     for conv in conversions:
-        f, err = conv.converter(lock_grant) #TODO this depends on the call strucutre of the converter, if the arguments of the converter change this has to be updates
+        err = conv.converter(lock_grant) #TODO this depends on the call strucutre of the converter, if the arguments of the converter change this has to be updates
         if err:
-            return (None, err)
+            return err
     #TODO what about ensuring that a file stays locked between conversions so no shit can happen?
     return  
 
