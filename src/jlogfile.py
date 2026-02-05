@@ -13,92 +13,33 @@ JLOG2_0_VERSIONSTR = "2.0"
 JLOG2_1_VERSIONSTR = "2.1"
 
 
-JLOG_2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = 'time_started'
+JLOG2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = 'time_started'
 
 
-#TODO verify that these veriables NEVER CHANGE AT RUNTIME TO PREVENT SQL INJECTIONS
+#TODO verify that these variables NEVER CHANGE AT RUNTIME TO PREVENT SQL INJECTIONS
 #TODO if i am not mistaken sqlite does not allow prepared statement parameters as names for tables r collumns
 INFO_TABLE_VERSION_KEY = "version"
 #TODO time has been changed to datetime
 JLOG2_1_INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY = "datetime_updated_to_2.1"
 JLOG2_1_INFO_TABLE_TIME_CREATED_KEY = 'datetime_created'
-JLOG_2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = JLOG_2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME
+JLOG2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = JLOG2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME
 
 
 NEWEST_JLOG_VERSION = JLOG2_1_VERSIONSTR
-NEWEST_JLOG_VERSION_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = JLOG_2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME
+NEWEST_JLOG_DESCRIPTION = "a file to write down text"
+NEWEST_JLOG_VERSION_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = JLOG2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME
 
 
+# recieves a transaction
+
+# does not change the state of the database
 
 #returns
-#True if it is a valid file in the newest version
-#False if it not a valid jlog file
+#None if it is a valid file in the newest version
+#a Exception if it not a valid jlog file
 #string with the jlog file if it is a VALID jlog file in the older version
-def check_valid_jlog_file_newest_version(f : sqlite3.Cursor) -> bool|str:
-    try:
-        table_check_query1 = """
-    CREATE TEMP TABLE needed_tables (
-        type TEXT,
-        name TEXT,
-        tbl_name TEXT,
-        rootpage integer,
-        sql TEXT
-    );
-    INSERT INTO needed_tables VALUES 
-        ('table','INFO','INFO',2,'CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT)'),
-        ('table','Logs','Logs',4,'CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE)'),
-        ('table','Labels','Labels',6,'CREATE TABLE Labels(name TEXT, description TEXT)'),
-        ('table','labeling','labeling',7,'CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels)')
-    ;
-    """
-        table_check_query2 = """
-    WITH 
-    all_tables AS (SELECT * FROM sqlite_master WHERE type = 'table')
-    SELECT 
-        r.tbl_name as tbl_name, 
-        CASE WHEN r.sql = l.sql THEN true ELSE false END as found, 
-        CASE WHEN r.sql = l.sql THEN 'success' ELSE ('could not find: ' || r.tbl_name) END as message
-        FROM all_tables as l RIGHT OUTER JOIN needed_tables as r ON l.sql = r.sql AND l.tbl_name = r.tbl_name
-    ;
-    """
-        table_checks = f.executescript(table_check_query1).execute(table_check_query2).fetchall()
-        no_errors = True
-        for table_check in table_checks:
-            if table_check[1] != True:
-                log(0, f"ERROR: the table {table_check[0]} could not be found")        
-                no_errors = False
-        if no_errors == False:
-            return False
-        INFO_entries = f.execute("SELECT * FROM INFO").fetchall()
-        VERSION_ENTRY_NAME = "version"
-        NEWEST_VERSION = "2.1"
-        expected_endtries = [("filetype", "jlog file"), (VERSION_ENTRY_NAME, NEWEST_VERSION), ("description", "a file to write down text")]
-        if(len(INFO_entries) < len(expected_endtries)):
-            log(0, f"error in check_valid_jlog_file: we have {len(expected_endtries)} expected entries that need to be present in the jlog file but there where only {len(INFO_entries)} entries in the INFO table of the file")
-            return False
-
-        #IMPORTANT STATE VARIABLE DONT FORGET IT WHEN DOING CHANGES
-        ok = True
-        file_version = None
-
-        for i in range(0, len(expected_endtries)):
-            if(INFO_entries[i][0] ==  VERSION_ENTRY_NAME):
-                file_version = INFO_entries[i][1]
-                log(0, f"the file says its version is: {file_version}")
-                if(file_version != NEWEST_VERSION):
-                    log(0, f"the version is not the NEWEST ONE which is: {NEWEST_VERSION}!")
-                    ok = False
-            if(INFO_entries[i] != expected_endtries[i]):
-                log(0,f"error expected the {i}th entry in the databases INFO table of the file to be: {expected_endtries[i]} but instead it was {INFO_entries[i]}")
-                ok = False
-
-        if not ok:
-            return False
-        return True
-    except Exception as e:
-        log(0, "ERROR while checking if valid jlogfile")
-        log(0,e)
-        raise e
+def check_valid_jlog_file_newest_version(f : sqlite3.Cursor) -> Exception|None:
+    return __check_valid_jlog_file_version_2_1(f)
 
 
 #see https://strftime.org/ documentation
@@ -122,7 +63,7 @@ def __jlog2_1_format_time_UTC(time_str : str):
     return time.strptime(time_str, __time_UTC_jlog2_1_scheme)
 
 # revieces a connection that is already doing a transaction
-def check_valid_jlog_file_v2_0(f : sqlite3.Cursor) -> Exception|None: #TODO type hinting 
+def check_valid_jlog_file_v2_0(f : sqlite3.Cursor) -> Exception|None:
     try:
         table_check_query1 = """
     CREATE TEMP TABLE needed_tables (
@@ -193,8 +134,16 @@ def check_valid_jlog_file_v2_0(f : sqlite3.Cursor) -> Exception|None: #TODO type
         log(0, "ERROR while checking if valid jlogfile")
         log(0,e)
         raise e
+    
+# recieves a transaction/Cursor
 
-# accepts an already opend connection
+# does not change the state of the database
+
+#returns
+#None if it is a valid file in the newest version
+#a Exception if it not a valid jlog file
+#string with the jlog file if it is a VALID jlog file in the older version
+
 def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | None:
     """
     Validates if a SQLite database conforms to JLOG file format version 2.1.
@@ -216,7 +165,6 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
         
         # Verify INFO table was created with exact SQL
         expected_info_sql = "CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT)"
-        #TODO check this
         actual_sql = result[0]
         if actual_sql != expected_info_sql:
             return Exception(f"INFO table schema mismatch. Expected: '{expected_info_sql}', Got: '{actual_sql}'")
@@ -318,14 +266,50 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
     except Exception as e:
         return Exception(f"Unexpected error during validation: {traceback.format_exception(e)}")
 
+#TODO defie what exactly is meant by lossless
+#TODO a lossless conversion is one that can be undone
+# if i convert file A int a file B, into a new format
+# then if B does not get modified it needs to be possible to convert B backt to A exactly
+#TODO what do we mean by exactly 
+# do all bits have to be the same??
+# doe we insteaad focus on if every entryy in the original A also exists in this new A 
+# TODO for this we can use sqlite  diff perhaps?
+# is it alway possible to losslessly convert between two file formats?
+# i dont think so
+# HERE IS A SIMPLE THEORETICAL EXAMPLE:
+# picture a file in format A 
+# picture a file format B where the format dictates that the file cant be longer than 1000 characters
 
-def update_v2_0_to_v2_1_lossles(file) -> Exception| None: #TODO type hinting 
+#TODO what does conversion even mean?
+# say i convert a jlog file in versio 2.0 into a jlog file of versoin 2.1 by just creating storing the binary values of the entire original file into one single log of the version 2.1 file
+# todo this is technically a lossless conversion but it does not feel like a "sane" conversion
+
+# TODO if something is converted properly the same things should be stored in the same place
+# both the files in version 2.0 and 2.1 store Logs
+# a sane conversion from v2.0 to version v2.1 would make it so that the logs that where stored in version v2.0 are avalible in the table where v2.1 would expect them
+
+# TODO another definition for lossless conversion from A to B ist that all information in A can be found in B 
+# TODO the question becomes what even is all information in A 
+
+
+# TODO if a file cant be losslessly converted into a new format how do we convey the information that has is going to get lost to the user 
+
+# TODO what do we want? what are we even talking about?
+
+# upgrading a file is scary if it is not a test file 
+# the file you are upgrading already contains information 
+# and you want that information to still be there in the new version
+# you dont want to loose anything
+# and the problem is that programms make mistakes 
+
+# TODO isnt the obvious answer to keep a copy of the original and upgrade the file?
+# what about if there is a error in the upgraded file and it has to be fixed
+
+
+def update_v2_0_to_v2_1_lossles(file : fm.lock_grant) -> Exception| None: #TODO type hinting 
     #TODO check that the file is in a absoluteley CORRECT FILE FORMAT, no checks should be skipped
-    # TODO translate the database to new format
-    # TODO  check that it is valid in the newest format
     try:
         with sqlite3.connect(file.abspath) as conn:
-            #TODO update INFO table
             conn.execute("BEGIN TRANSACTION EXCLUSIVE")
             err = check_valid_jlog_file_v2_0(conn)
             if err != None:
@@ -335,37 +319,37 @@ def update_v2_0_to_v2_1_lossles(file) -> Exception| None: #TODO type hinting
                 return Exception(f"ERROR while updating jlog file from verion 2.0 to 2.1: {err}")
             log(0, "starting to update the file")
             update_start_datetime : str = __time_UTC_jlog2_1_format() 
-            # update version number and store when the version was updated
             # rename the "date_created" attribute to "time_created"
-            time_created_old_format = conn.execute("SELECT value FROM INFO WHERE key = ?", ('date_created', )).fetchall()[0][0]
-            #TODO ensure that this key is NOT inside of the version2.0 file
-            tm = __jlog2_0_format_time_UTC(time_created_old_format)
-            time_created_new_format = __time_UTC_jlog2_1_format(tm)
-            _tm = __jlog2_1_format_time_UTC(time_created_new_format)
-            if(tm != _tm):
-                raise Exception(f"TIME FORMAT ISSUE: {time_created_old_format} != {time_created_new_format}")
-            conn.execute("DELETE FROM INFO WHERE key = 'date_created'")
-            conn.execute("INSERT INTO INFO(key, value) VALUES(?, ?)", (JLOG2_1_INFO_TABLE_TIME_CREATED_KEY, time_created_new_format))
+            rows_time_created_old_format = conn.execute("SELECT value FROM INFO WHERE key = ?", ('date_created', )).fetchall()
+            # f the date_createad exists update it
+            if len(rows_time_created_old_format) == 1:
+                time_created_old_format = rows_time_created_old_format[0][0]
+                #TODO ensure that this key is NOT inside of the version2.0 file
+                tm = __jlog2_0_format_time_UTC(time_created_old_format)
+                time_created_new_format = __time_UTC_jlog2_1_format(tm)
+                _tm = __jlog2_1_format_time_UTC(time_created_new_format)
+                if(tm != _tm):
+                    raise Exception(f"TIME FORMAT ISSUE: {time_created_old_format} != {time_created_new_format}")
+                conn.execute("DELETE FROM INFO WHERE key = 'date_created'")
+                conn.execute("INSERT INTO INFO(key, value) VALUES(?, ?)", (JLOG2_1_INFO_TABLE_TIME_CREATED_KEY, time_created_new_format))
 
-            #TODO update Log table
-            #TODO commit_order now has a unique constraint
+            #update Log table
+            #commit_order now has a unique constraint
             old_commit_order_name = "old_commit_order_deprectaded_since_update_to_version_2_1"
             old_time_started_name = "old_time_started_deprectaded_since_update_to_version_2_1"
-            #TODO check for injection potential
             conn.executescript(
                 f"ALTER TABLE Logs RENAME COLUMN commit_order TO {old_commit_order_name};"
-                f"ALTER TABLE Logs RENAME COLUMN {JLOG_2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TO {old_time_started_name};"
+                f"ALTER TABLE Logs RENAME COLUMN {JLOG2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TO {old_time_started_name};"
                 f"ALTER TABLE Logs ADD COLUMN commit_order INTEGER NOT NULL DEFAULT (67);"
                 # add a unique constraint
-                f"ALTER TABLE Logs ADD COLUMN {JLOG_2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TEXT")
-            #TODO update the values
-            #this may fail if the unique constraint is violated
-            #TODO new format for the time: 
+                f"ALTER TABLE Logs ADD COLUMN {JLOG2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TEXT")
+            #new format for the time: 
+            #TODO make it so that the sql fails if a string cant be converted to 
             conn.executescript(""
                 f"UPDATE Logs SET commit_order = {old_commit_order_name}, time_started = strftime('{__time_UTC_jlog2_1_scheme}', substr({old_time_started_name}, 16, 4) || '-' || substr({old_time_started_name}, 13,2) || '-' || substr({old_time_started_name}, 10,2) || 'T' || substr({old_time_started_name}, 7, 2) || ':' || substr({old_time_started_name}, 4, 2) ||':'|| substr({old_time_started_name}, 1, 2))"
             )
             conn.execute("CREATE UNIQUE INDEX idx_commit_order ON Logs(commit_order);")
-            #TODO update Labels and labeling table if they exist?
+            #update Labels and labeling table if they exist?
             old_labels_name = "old_Labels_deprectaded_since_update_to_version_2_1"
             conn.executescript("" \
             f"ALTER TABLE Labels RENAME TO {old_labels_name};"
@@ -373,9 +357,7 @@ def update_v2_0_to_v2_1_lossles(file) -> Exception| None: #TODO type hinting
             f"INSERT INTO Labels SELECT * FROM {old_labels_name};"
             )
             # the labeling table stays the same 
-            #TODO ensure that this key is NOT inside of the version2.0 file
             conn.execute("UPDATE INFO SET value = ? WHERE key = ?", (NEWEST_JLOG_VERSION, INFO_TABLE_VERSION_KEY, ))
-            #TODO ensure that this key is NOT inside of the version2.0 file
             #TODO should this be the datetime that the update started or the datetime that the update was finished
             conn.execute("INSERT INTO INFO(key, value) VALUES (?,?);", (JLOG2_1_INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY, update_start_datetime))
             err = __check_valid_jlog_file_version_2_1(conn)
@@ -387,9 +369,10 @@ def update_v2_0_to_v2_1_lossles(file) -> Exception| None: #TODO type hinting
             conn.execute("COMMIT TRANSACTION;")
             # changes should already have been commited but we can do it again to be sure since commit does not throw an exception
             conn.commit()
+            return None
     except Exception as e:
         log(0, f"ERROR WHILE UPDATING FILE FROM VERSION 2.0 to version 2.1: {traceback.format_exception(e)}")
-    pass
+        return e
 
 #returns None if the file is not in one of the versions between v0 untill the newest version of jlog version 2
 def determine_version_v0_till_newest(f : fm.lock_grant) -> str | None: #TODO do type hinting for this function 
@@ -401,10 +384,10 @@ def determine_version_v0_till_newest(f : fm.lock_grant) -> str | None: #TODO do 
         except Exception as e :
             log(0, f"there was a error while trying to read the version from the INFO table: {e}")
             #TODO same isse here does the connection get closed properly
-            return
+            return None
         if(len(versionentrys) != 1):
             log(0, f"the ammount of entrys retrieved by the query that is supposed to read the version number was not 1 but was {len(versionentrys)}")
-            return 
+            return None
         versionentrys = versionentrys[0]
         assert(versionentrys[0] == INFO_TABLE_VERSION_KEY)
         return versionentrys[1]
@@ -413,53 +396,59 @@ def determine_version(file : fm.lock_grant) -> str | None:
     version = determine_version_v0_till_newest(file)
     return version
 
-#TODO
-def __init_empty_sqlite_jlog_file(f : sqlite3.Connection):
+# initializes a empty sqlite3 file into the newest version
+def __init_empty_sqlite_jlog_file(f : sqlite3.Connection) -> Exception|None:
     try:
+        cur_time = time.gmtime()
         entries = f.execute("SELECT * FROM sqlite_master").fetchall()
         if(len(entries) > 0):
-            log(0, "ERROR in init empty jlog file jlog file is not actually empty")
-            return False
-        f.executescript("""
+            errstr = "ERROR in init empty jlog file jlog file is not actually empty"
+            log(0, errstr)
+            return Exception(errstr)
+        f.executescript(f"""
             CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT);
             INSERT INTO INFO (key, value) VALUES 
                 ("filetype", "jlog file"),
-                ("version", "2.0"), 
-                ("description", "a file to write down text");
-            CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE);
-            CREATE TABLE Labels(name TEXT, description TEXT);
-            CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);
+                ("version", '{NEWEST_JLOG_VERSION}'), 
+                ("description", '{NEWEST_JLOG_DESCRIPTION}');
+            CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE NOT NULL);
             """)
-        #TODO instead of using a key named date_created the version 2.1 uses a key time_created
-        f.execute("INSERT INTO INFO (key, value) VALUES ('date_created', ?)", (__time_UTC_jlog2_0_format(),))
+        #TODO instead of using a key named date_created the version 2.1 uses a key datetime_created
+        conn = f.execute(f"INSERT INTO INFO (key, value) VALUES ({JLOG2_1_INFO_TABLE_TIME_CREATED_KEY}, ?)", (__time_UTC_jlog2_1_format(cur_time),))
+        err = check_valid_jlog_file_newest_version(conn)
+        if err != None:
+            log(0, "UNEXCPECTED ERROR: tried to initialize a jlog file but after initialization the check if the file is correct did not pass :(")
+            f.rollback()
+            log(0, f"the file that you have to delete is called: {f} and has to be removed manually because this appliation does not remove files automatically")
+            return err
+        assert(err == None)
         f.commit()
-        success = check_valid_jlog_file_newest_version(f)
-        if not success:
-            log(0, "UNEXCpeCTED ERROR: tryed to initialize a jlog file but after initialization the check if the file is correct did not pass :(")
-        return success
+        return err
     except Exception as e:
         log(0, "Exception occured in init_empty_jlog_file: " + str(e))
         log(0, f"the file that you have to delete is called: {f} and has to be removed manually because this appliation does not remove files automatically")
-        return False
+        return e
     
+#creates a jlog file in the newest version at the specified path
 def create_file(path):
     try:
-        f = sqlite3.connect(path)
-        tables = f.execute("SELECT * FROM sqlite_master").fetchall()
-        if(tables):
-            log(0, "cant create file because the file is not empty")
-            for table in tables:
-                log(1, str(table))
-            return False
-        success = __init_empty_sqlite_jlog_file(f)
-        if not success:
-            log(0, "something went wrong in init_empty_jlog_file in create_file")
-            return False
-        f.close()
-        return True
+        with fm.grant_lock_file():
+            f = sqlite3.connect(path)
+            tables = f.execute("SELECT * FROM sqlite_master").fetchall()
+            if(tables):
+                log(0, "cant create file because the file is not empty")
+                for table in tables:
+                    log(1, str(table))
+                return None
+            err = __init_empty_sqlite_jlog_file(f)
+            if err != None:
+                log(0, "something went wrong in init_empty_jlog_file in create_file")
+                return Exception(err)
+            f.close()
+            return None
     except Exception as e:
         log(0,e)
-        return False
+        return e
     
 
 
@@ -484,15 +473,6 @@ class Label:
             return f"Jlog 2.0 Label entry: text: {self.name} description: {self.description} rowID: {self.row_ID}"
 
 
-class ValueRange: 
-    def __init__(self, value):
-        self.max = self.min = value
-    def __init__(self, min, max):
-        if(type(min) != type(max)):
-            raise TypeError("error in valuerange: the type of min is not the same as the type fo max")
-        self.max = max
-        self.min = min
-
 def fetch_exactly_one(cur : sqlite3.Cursor):
     all = cur.fetchall()
     if(len(all) == 0):
@@ -501,18 +481,62 @@ def fetch_exactly_one(cur : sqlite3.Cursor):
         raise Exception("more than 1 row returned from fetch: " + str(all))
     return all[0]
 
+
+class IntRange:
+    def __init__(self, value : int):
+        self.max : int = value
+        self.min : int = value
+        
+    def __init__(self, min : int, max : int):
+        if(type(min) != type(max)):
+            raise TypeError("error in intrange: the type of min is not the same as the type fo max")
+        self.max : int = max
+        self.min : int = min
+
+class FloatRange:
+    def __init__(self, value : float):
+        self.max : float = value
+        self.min : float = value
+        
+    def __init__(self, min : float, max : float):
+        if(type(min) != type(max)):
+            raise TypeError("error in floatrange: the type of min is not the same as the type fo max")
+        self.max : float = max
+        self.min : float = min
+
+
+
+class DateTimeRange:
+    def __init__(self, value : time.struct_time):
+        self.max : time.struct_time = value
+        self.min : time.struct_time = value
+        
+    def __init__(self, min : time.struct_time, max : time.struct_time):
+        if(type(min) != type(max)):
+            raise TypeError("error in daterange: the type of min is not the same as the type fo max")
+        self.max : time.struct_time = max
+        self.min : time.struct_time = min
+
 class JLogFile:
-    def __init__(self, path):
-        f = sqlite3.connect(path)
-        valid = check_valid_jlog_file_newest_version(f)
-        if(not valid):
-            log(0, f"file on {path} is not a valid jlog 2 file VERSION: {NEWEST_JLOG_VERSION}")
-            raise Exception("not a jlog file in the newest version")
-        self.f = f
+    def __init__(self, g : fm.open_grant):
+        with sqlite3.connect(g.abspath) as f:
+            conn = f.execute("BEGIN TRANSACTION;")
+            err = check_valid_jlog_file_newest_version(conn)
+            if(err != None):
+                f.rollback()
+                log(0, f"file on {g.abspath} is not a valid jlog 2 file VERSION: {NEWEST_JLOG_VERSION} because: {err}")
+                raise err
+            f.rollback()
+            self.f = f
+            return
+        raise Exception("could not open file/wasnt allowed to open file")
+
+    def close(s):
+        s.f.close()
 
     def insert_log(self, text : str, time_started_t : time.struct_time, duration : float) -> LogEntry| Literal[False]:
         try:
-            time_started = __time_UTC_jlog2_0_format(time_started_t)
+            time_started = __time_UTC_jlog2_1_format(time_started_t)
             logentry = self.f.execute("""
             INSERT INTO Logs(text, time_started, duration_sec, commit_order) 
             VALUES (?,?,?, (CASE WHEN (SELECT max(commit_order) FROM Logs) IS NULL THEN 0 ELSE (SELECT max(commit_order) + 1 FROM Logs) END))
@@ -532,15 +556,68 @@ class JLogFile:
             log(0, "An Error occured while trying to insert a log: " + str(traceback.format_exception(e)))
             return False
         
-    def get_log_by(text : str|None| Literal[False] = False, time_started : str|None|Literal[False]  = False, duration : ValueRange| float | Literal[False] = False, commit_order : ValueRange | int | Literal[False] = False , rowID : ValueRange | int | Literal[False] = False):
-        if():
-            #TODO implement
-            pass
-    
+    def get_logs_by(s, 
+               text: str | None | Literal[False] = False, 
+               time_started: DateTimeRange | None | Literal[False] = False, 
+               duration: FloatRange | None | Literal[False] = False, 
+               commit_order: IntRange | Literal[False] = False):
+        
+        where_clauses = []
+        params = []
+        
+        # Handle text filter
+        if text is not False:
+            if text is None:
+                where_clauses.append("text IS NULL")
+            else:
+                where_clauses.append("text = ?")
+                params.append(text)
+        
+        # Handle time_started filter
+        if time_started is not False:
+            if time_started is None:
+                where_clauses.append("time_started IS NULL")
+            else:
+                # Convert struct_time to ISO 8601 format for comparison
+                min_time = time.strftime("%Y-%m-%dT%H:%M:%SZ", time_started.min)
+                max_time = time.strftime("%Y-%m-%dT%H:%M:%SZ", time_started.max)
+                where_clauses.append("time_started >= ? AND time_started <= ?")
+                params.extend([min_time, max_time])
+        
+        # Handle duration filter
+        if duration is not False:
+            if duration is None:
+                where_clauses.append("duration_sec IS NULL")
+            else:
+                where_clauses.append("duration_sec >= ? AND duration_sec <= ?")
+                params.extend([duration.min, duration.max])
+        
+        # Handle commit_order filter
+        if commit_order is not False:
+            # commit_order is NOT NULL, so no None check needed
+            where_clauses.append("commit_order >= ? AND commit_order <= ?")
+            params.extend([commit_order.min, commit_order.max])
+        
+        # Build the WHERE clause
+        if where_clauses:
+            where_sql = " AND ".join(where_clauses)
+        else:
+            # No filters specified, return all logs
+            where_sql = "1=1"
+        
+        logs = s.f.execute(
+            f"SELECT text, time_started, duration_sec, commit_order, rowID FROM Logs WHERE {where_sql}",
+            tuple(params)
+        )
+        
+        return logs
+            
 
     def create_label(self, name, description) -> Label|Literal[False]:
         try:
             labelentry = self.f.execute("""
+            CREATE TABLE Labels IF NOT EXISTS;"""
+            ).execute("""
             INSERT INTO Labels(name, description) VALUES(?,?) RETURNING rowID,name,description;""", (name, description)).fetchall()
             if(len(labelentry) == 0):
                 log(0, "ERROR failed to create label")
@@ -556,10 +633,10 @@ class JLogFile:
         except Exception as e:
             log(0, "AN ERROR occured while creating label " + str(e))
             return False
-        
-    def get_label_by(self, name = False, description = False, rowID : int|Literal[False]  = False) -> Label| Literal[False]:
+    
+    def get_labels_by(self, name : str|Literal[False] = False, description : str | Literal[False] = False) -> Label| Literal[False]:
         try:
-            label =  fetch_exactly_one(self.f.execute("SELECT name, description, rowID FROM labels WHERE (name = ? OR ?) AND (description = ? OR ?) AND (rowID = ? OR ?)", (str(name), name == False, str(description), description == False, rowID, rowID == False  )))
+            label = fetch_exactly_one(self.f.executescript("CREATE TABLE Lables IF NOT EXISTS;").execute("SELECT name, description, rowID FROM Labels WHERE (name = ? OR ?) AND (description = ? OR ?) AND (rowID = ? OR ?)", (str(name), name == False, str(description), description == False, rowID, rowID == False  )))
             return Label(label[0], label[1], label[2])
         except Exception as e: 
             log(0, "AN ERROROCCURED while gettting a label in get_label_by: " + str(e))
@@ -570,7 +647,9 @@ class JLogFile:
             applog.log(0, "the provided log or label are None... cant label")
             return False
         try:
-            labelingentry = self.f.execute("""
+            labelingentry = self.f.executescript("""
+            CREATE TABLE labeling IF NOT EXISTS;
+            """).execute("""
             WITH log as (SELECT rowID FROM Logs l WHERE 
                 l.text = ? AND 
                 l.duration_sec = ? AND 
@@ -607,9 +686,9 @@ class JLogFile:
 
 #opens the file at the given path 
 # returns a JLogFile if successful a string if the version is not the newest one and None if it is not a jlog file
-def open_file(path) -> JLogFile|None:
+def open_file(g : fm.open_grant) -> JLogFile|None:
     try:
-        return JLogFile(path)
+        return JLogFile(g)
     except Exception as e:
         log(0, f"a error occured while opening the jlog file: {e}")
         return None
@@ -621,49 +700,6 @@ def open_file(path) -> JLogFile|None:
     # in case ANY failure occurs the unupgraded version file needs to be recoverable from the files that are now stored on disk!!!!!
         #TODO what do we mean by recoverable 
 
-# there are two aproaches to this problem
-# approach 1:
-"""
-    we implement methods that update a given file to the next version
-    when updating we execute these methods one after another on the file 
-    PROS:
-        easyer development
-            adding a new version means that one just needs to add one new method that updates from the previously most recent file format to the most recent file format
-        less buggs 
-            because we have to rewrite less there is a smaller likeleyhood of a mistake beeing made 
-    CONS:
-        inefficiency/unnecessary writes
-            a method that directly translates a file of 10th most recent version to the most recent version will verry likeley do less write operations
-            than doing ten upgrades over the file 
-
-        atomicity between methods:
-            we either need some way of ensuring atomicity in between methods so that we can recover the original version of the file if something fails
-            else we run into the following problem:
-            say we have versions v1 v2 and v3 with v3 beeing the newest 
-                - let the upgrade from v1 to v2 as well as the upgrade from v2 to v3 be atomic
-                - if we want to upgrade version v1 to version v3 and the upgrade form v2 to v3 fails then we MAY not be able to revover version v1
-                    - say version v1 saves texts and dates and version 2 only saves texts then we cant revocer version 1 from version 2
-
-        potential loss of information
-            say we have versions v1 v2 and v3 with v3 beeing the newest 
-                - let the upgrade from v1 to v2 as well as the upgrade from v2 to v3 be atomic
-                - if we want to upgrade version v1 to version v3 and the upgrade form v2 to v3 fails then we MAY not be able to revover version v1
-                    - say version v1 saves texts and dates and version 2 only saves texts and version 3 stores texts dates and authors
-                    - if we then update a v1 file to v3 we use dates infromations in the upgrade from v1 to v2 and therefore the dates iformation in version 3 does ot contain the dates inforation stored in version 1
-
-        
-"""
-#approach 2:
-"""
-    write new upgrade methods for upgrading every verision to the new newest version once a new newest version is introduced
-
-    PROS:
-        efficiency
-    CONS: 
-        effort safetey
-        safetey
-
-"""
 #approach3
 """
     approach 1 but we are not "restricted" to impement only methods from one version 2 aanother
@@ -707,7 +743,6 @@ class conversion():
 class conversions_graph():
 
     def __init__(self, conversions):
-        #TODO make this a hash map
         self.versions : dict[str, dict[str, list[conversion]]] = {}
         self.conversions = []
         self.INGOING = "ingoing"
@@ -799,8 +834,3 @@ def upgrade_to_latest_version(lock_grant : fm.lock_grant) -> Exception|None:
             return err
     #TODO what about ensuring that a file stays locked between conversions so no shit can happen?
     return  
-
-
-
-if __name__ == "__main__":
-    open_file("foo.db")

@@ -55,7 +55,8 @@ a jlog v2.1 file needs to contain at least the following two tables:
         - key: "description"   value: "a file to write down text"
 
     optional entries in the INFO table 
-        - key: "datetime_created" value: <the datetime when the file was created(more accurateley the time that file creation was started) in the TIME_REP1 fromat (see DATA REPRESENTATION FORMATS)>
+        - key: "datetime_created" value: <the datetime before we started inserting Information into this block of information which we call a jlog(more accurateley the time that file creation was started) in the TIME_REP1 fromat (see DATA REPRESENTATION FORMATS)>
+        SEE the NOTION of file creation
         - key: "creation_version" value: <the version string of the version that the file was originally created in>
         - key: "datetime_updated_to_2.1" value: <the datetime at witch the update to version 2.1 FINISHED!! datetime represeted in the TIME_REP1 format> 
 
@@ -91,7 +92,7 @@ a jlog v2.1 file needs to contain at least the following two tables:
                     - if needed it also allows tracking the thought/writing  process even more closeley 
                         - one could for example commit a log to the jlog for every sentence writen instead of writing the whole message out and then commiting
                         wich would give as previously mentioned even better insight
-            - a important thing to remember is that a device could NOT KNOW THE CURRENT TIME if the device even has a way to measure the time
+            - a important thing to remember is that a device may no be able to measure the time be it the current datetime or how much time has passed
                 - this impacted the structure in two ways
                 - we  dont store time and duration by storing a start and end time
                     - instead we store the start_time and the duration
@@ -129,6 +130,25 @@ a jlog v2.1 file needs to contain at least the following two tables:
 
             the year-month-day part of the string should conform to the ISO 8601 date: YYYY-MM-DD
             the hour:minute:second part of the string should conform to the ISO 8601 ISO 8601 time: HH:MM:SS
+
+### NOTIONS
+    creation/creation time
+        TODO
+        - what exactly do we man by when the jlog file was created?
+            - when copying a jlog file should it still have the same datetime_created?
+            - files store information, the (temporary)"product" of a process at some point in time, encoded in some format
+            - in this case jlog stores a "notebook", Messsages/Events that are recorded over time and "inserted" into the file. the structure is specified by this document
+            - a jlog is a representation of this "insertion" process, at some point in time, 
+                - the creation_time is supposed to be when this writing down of logs has started
+                - TODO this is still somewhat up to representation
+                    - what if i have two jlogs A und B 
+                    - and then i create a new jlog C that is supposed to be a combination of EVERYTHING i inserte into A and B
+                        - should this file C's datetime_created be the date when i create the file C or should it be the CREATION TIME of A and B 
+                - another good intuition for the moment of creation COULD ALSO BE that it cant be changed afterwards
+                - I can start a jlog A right and when i find something i wrote 10 years ago and add it to A then this does not mean that process of "documentation" of "things" was started 10 years ago, the process of "documentation" was started now, one of these things that i am NOW documenting/inserting into the jlog was from 10 years ago
+        
+    TODO 
+    update time?
 
 
 ### OPTIONAL TABLES
@@ -249,3 +269,67 @@ what is the difference between labels and comments
 
 TODO add documentation to the old_commit_order and the old_time_started because both these fields get modified in the upgrade
     it could be nice to document where these fields should be stored
+
+
+
+TODO how do comments generalize when we are not talking about text anymore
+    - in version 2.2 we could enable peopole to comment on images?
+        - maybe even provide a pointer to the exact thing that they are commenting on?
+            - then the commenting extension would need to be able to specify pixels on a image 
+
+TODO maybe we should put update information not into the INFO table but instead into a dedicated table that documents all the changes of the file in its lifetime 
+the Logs table sounds perfect for this 
+    - for one it allows to do comments on a update 
+
+
+TODO idea for jlog 2.2
+    Logs table
+        "CREATE TABLE Logs(time_started, duration, commit_order);"
+        #TODO does the notion of time started and duration even make sense anymore if we can add multiple data
+        # maybe it is a good idea to make time data to also be a feature or something
+            # a feature per data
+    
+    #TODO does the notion make sense of having multiple data be part of the same feature 
+    Data table
+        "CREATE TABLE Data(partof REFERENCES Logs, pid INTEGER, data BYTES, UNIQUE(partof, pid))
+        - partof indicates the log whith whom the data got added
+        #TODO do we want the data associated with a log to be seen as a "unorderd" collection/set or should we allow order
+            - right now i introduced pid to cover this feature
+        #TODO perhaps we should add hashes to data so that it is more easy to uniqueley identify data and see if there are duplicates
+            - this would also make it easyer to detect if a file got modifies perhaps?
+
+    #TODO should we allow a Feature inside a Feature 
+        - right now this is implemented by making features into like a branch like structure
+    Features table
+        CREATE TABLE Features(data REFERENCES Data, parent_feature REFERENCES Feature, feature_type INTEGER, feature BYTES, partof REFERENCES Logs)
+        - partof: the log with the whom the feature got added
+
+    #TODO generally we assume that data stays constant once you incert it into Jlog
+        - this is needed so that Features can work properly
+
+    commenting table
+        "CREATE TABLE commenting(refering_feature REFERENCES FEATURE, refering_data REFERENCES Data, referd_data REFERENCES Data, referd_feature REFERENCES Features)
+        #TODO do we need to reference both the data blocks as well as the features?
+
+
+    grouping table
+        "CREATE TABLE grouping(data REFERENCES Data, )
+
+    #TODO what about when there are duplicate files?
+
+
+
+#TODO furthwer down the line could we perhaps split a jlog file into multiple files?
+    - for example what if we want to "seperate" between "documenting" soemthing work related and "documenting" something private?
+        - here it might be useful to have multiple jlog files instead of just one single one
+            - but what if some work related and private related things overlap?
+        - here we may start talking about shared storeage or something
+
+#TODO i am also thinking about that adding a date added filed may also be a good thing 
+
+
+#TODO in future versions we could add a featur that allows you to add the datetime writing a log ended into the datetime_started field
+    - imagine you are somewhere where you cant know the current time, and your device cant measure the passing of time
+    - but when you finish your log you want to write and you when you finish you can suddenly know the current time 
+        - maybe because the power came back on and now another peer can tell you the time 
+    - in this case we cant reverseengeneer the time when writing the log was started. but adding a log without the information when the log ended looses information :(

@@ -1,1 +1,0 @@
-this log ws creates with neovim

@@ -1,7 +1,0 @@
-date commited vs date finished 
-    - the time that oyu finish writing a log may not necessarily be the time that you commit the log 
-    - and this has consequences for the id 
-        - say i finish writing a log A at 18:00 
-        - and i finish writing a log B at 18:05
-        - and now i first commit log B and then log A 
-        - then the id of log A will be higher than the id of log B even though log B was finished first 

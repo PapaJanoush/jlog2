@@ -1,7 +1,4 @@
 putting all the queries in one python file 
-initializing the database correctly
-    - UNIQUE ATTRIBUTES
-        - the labeling table should be mas in such a way that the comobination of log and label should be unique and not occur twice
 a transaction object 
 get_label_by vs get_labels_by
 programm arguments
@@ -22,6 +19,8 @@ test file locking
 
 find out how to deal with when the file gets deleted 
 
+maybe we should put update information not into the INFO table but instead into a dedicated table that documents all the changes of the file in its lifetime 
+the Logs table sounds perfect for this 
 
 WORKING ON THE FOLLOWING 
     - the data parameter provided to insert_log method of the jlogfile module should not get provided a string but rather get provided a time object... or whait.. no maybe perhaps we should accept both

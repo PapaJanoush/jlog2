@@ -6,6 +6,13 @@ import platform
 import io
 import threading
 
+"""
+sometimes when working a file you want guaratnees 
+    -> we can ask a file manager if he can try to guarantee these guarantees 
+        -> the file manager looks sees if he can guarantee these guarantees based on his best knowlege on what is going on in the computer 
+            -> the file manager may not know everything about the file that we are trying to get certain guarantees for 
+    -> the file manager then issues a guarantee and this guarantee should eventualy get closed again once a programm no longer needs the file
+"""
 # TODO what is a grant
 # a garant is a "file" a object that als long as it is "opend" ensures that the guarantees associted with it hold true
 class grant:
@@ -44,9 +51,14 @@ def add_grant(absfilepath, g : grant):
 def remove_grant(absfilepath, g : grant):
     _used_files
 
+def __is_abs_path(path : str):
+    return os.path.abspath(path) == path
+
 # when the grant succees 
-def grant_open(abspath, mode) -> tuple[open_grant|None, Exception|None]:
+def grant_open(abspath : str, mode) -> tuple[open_grant|None, Exception|None]:
     with _used_files_mutex:
+        if not __is_abs_path(abspath):
+            return None, Exception("not an absolute path")
         if abspath not in _used_files:
             g = open_grant(abspath, mode)
             add_grant(abspath, g)
@@ -142,6 +154,8 @@ class lock_grant(grant):
 def grant_lock_file(abspath) -> tuple[lock_grant|None , Exception]:
     #TODO is the call to the mutex blocking or nonblocking 
     with _used_files_mutex:
+        if not __is_abs_path(abspath):
+            return None, Exception("not an absolute path")
         if abspath in _used_files:
             #TODO destinguish between the type of access
             return None, Exception("access to this file has already been granted to someone else")

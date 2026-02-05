@@ -50,16 +50,17 @@ def __empty_text(s : str):
 #executes a text editor that writes the log to a file. then the content of that text file gets read 
 def __input_text(command : list[str], filepath :str):
     # stop the thread until the prcess has been executed
-    outfile = open(filepath, "w+")
-    outfile.close()
-    subprocess.run(command)
-    outfile = open(filepath, "r")
-    ret = outfile.read()
-    outfile.close()
-    return ret
+    with fm.grant_open():
+        outfile = open(filepath, "w+")
+        outfile.close()
+        subprocess.run(command)
+        outfile = open(filepath, "r")
+        ret = outfile.read()
+        outfile.close()
+        return ret
+    
 
-
-def jlogfilecli(jf : jfl.JLogFile, labelnames : list[str]):
+def jlogfilecli(jf : jfl.JLogFile, labelnames : list[str] = []):
     log(0, "starting jlog file command line interface")
     activelog = None
     activelabels : list[jfl.Label] = []
@@ -179,23 +180,7 @@ def jlogfilecli(jf : jfl.JLogFile, labelnames : list[str]):
             log(0,"input not recognized as valid command")
 
 
-def main():
-    filepath = None 
-    if len(sys.argv) > 1:
-        filepath = sys.argv[1]
-        log(0, "filepath: " + filepath)
-    labels = sys.argv[2:]
-    if filepath:
-        try:
-            f = jfl.open_file(filepath)
-            if(not f):
-                log(0, "could not open file")
-                return
-            jlogfilecli(f, labels)
-        except Exception as e:
-            log(0, "ERROR while executing command open: " + str(e))
-        return
-
+def main_cli():
     while(True):
         command = input()
         words = command.split(" ")
@@ -212,18 +197,19 @@ def main():
         elif fstwd == "create":
             create_path = removeleadspaces(command[len(fstwd):])
             log(0,"creating a jlog file v2.0 on: " +  create_path)
-            success = jfl.create_file(create_path)
-            if(success):
+            err = jfl.create_file(create_path)
+            if(err == None):
                 log(0, "SUCCESSFULL: created jlog file v2.0")
             else:
                 log(0, "ERROR")
         elif fstwd == "open":
             try:
-                f = jfl.open_file(removeleadspaces(command[len(fstwd):]))
-                if(not f):
-                    log(0, "could not open file")
-                    continue
-                jlogfilecli(f)
+                with fm.grant_open(removeleadspaces(command[len(fstwd):])) as g:
+                    f = jfl.open_file(g)
+                    if(not f):
+                        log(0, "could not open file")
+                        continue
+                    jlogfilecli(f, [])
             except Exception as e:
                 log(0, "ERROR while executing command open" + str(e))
         elif fstwd == "upgrade":
@@ -267,12 +253,30 @@ def main():
                         log(0, f"ERROR while upgrading file: {err}")
                     else:
                         log(0, "UPDATE COMPLETED :)")
-
-                
-
         else:
             log(0,"command not recognized")
 
+
+
+def main():
+    filepath = None 
+    if len(sys.argv) > 1:
+        filepath = sys.argv[1]
+        log(0, "filepath: " + filepath)
+    labels = sys.argv[2:]
+    if filepath:
+        abspath = os.path.abspath(filepath)
+        try:
+            with fm.grant_open(abspath) as g:
+                f = jfl.open_file(g)
+                if(not f):
+                    log(0, f"could not open file: {abspath}")
+                else:
+                    jlogfilecli(f, labels)
+        except Exception as e:
+            log(0, "ERROR while executing command open: " + str(e))
+    
+    main_cli()
 
 if __name__ == "__main__":
     main()
