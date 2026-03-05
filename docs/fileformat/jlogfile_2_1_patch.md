@@ -1,6 +1,7 @@
 # Jlogfile verision2.1 specification
 
-## PRUPOSE, Benefits and Drawbacks of JLOG 
+## PRUPOSE, Benefits and Drawbacks of JLOG
+
     - jlogs idea is to be a organized notebook 
     - what are the benefits and drawbacks of it against a normal notebook 
         - Benefits 
@@ -31,18 +32,25 @@
 
 the follwing section describes the what informations a jlog file in version 2.1 stores and how it stores said information
 
-A valid jlog file in version 2.1 needs to be a VALID sqlite3 database
-if a file is not in the file format of a sqlite3 database then it cant be considerd a jlog file in version 2.1
+a jlog file in version 2.1 is a sqlite file that has a certain table layout and some other rules
 
-the follwing sections describe what optional and mandatory tables exist in a jlog v2.1 file 
+A valid jlog file in version 2.1 needs to be a sqlite database
+More specifically: the sqlite3 library has to be able to open the file
+
+if a file cant be opend by the sqlite3 library it cant be considerd a jlog file in version 2.1
+
+a jlog file is a valid jlog file if it can be opend with the sqlite 3 library and if the structure of tables, indexes and so on inside of the sqlite database is according to the specifications bellow
+
+we will describe what optional and mandatory tables exist in a jlog v2.1 file
 
 ### NECESSARY TABLES
 
 a jlog v2.1 file needs to contain at least the following two tables:  
-    - a table with the name: INFO   
+    - a table with the name: INFO
     - a table with the name: Logs
 
-#### INFO table:
+#### INFO table
+
     the table INFO should be a table that was created by the following EXACT sqlite query
         "CREATE TABLE INFO(key TEXT PRIMARY KEY, value TEXT);"
     in order to check this, one can look inside the sqlite_master table and see with what sql the file was created
@@ -54,13 +62,16 @@ a jlog v2.1 file needs to contain at least the following two tables:
         - key: "version"    value: "2.1"
         - key: "description"   value: "a file to write down text"
 
-    optional entries in the INFO table 
-        - key: "datetime_created" value: <the datetime before we started inserting Information into this block of information which we call a jlog(more accurateley the time that file creation was started) in the TIME_REP1 fromat (see DATA REPRESENTATION FORMATS)>
-        SEE the NOTION of file creation
-        - key: "creation_version" value: <the version string of the version that the file was originally created in>
-        - key: "datetime_updated_to_2.1" value: <the datetime at witch the update to version 2.1 FINISHED!! datetime represeted in the TIME_REP1 format> 
+        - these 3 attrributes serve as first confirmation that this is indeed intended to be a jlog file in version 2.1 and not just some other random database 
 
-#### Logs table:
+    optional entries in the INFO table 
+        - key: "datetime_created" value: <when the archiving/documentation process that this file represents started / was created(more accurateley the time that file creation was started) in the TIME_REP1 fromat (see DATA REPRESENTATION FORMATS)>
+            - SEE the NOTION of file creation for more details
+        - key: "datetime_updated_to_2.1" value: <the datetime of the update to version this 2.1 was done (idealy when it started)!! datetime represeted in the TIME_REP1 format> 
+        - key: "previous_version_to_2.1" value: the previous version of the jlog before converting/upgrading it to version 2.1
+
+#### Logs table
+
     The Logs table should have at least the collumns and constrains as a table created by the following query: 
         "CREATE TABLE Logs(text TEXT, time_started TEXT, duration_sec FLOAT, commit_order INTEGER UNIQUE NOT NULL);"
     
@@ -113,8 +124,10 @@ a jlog v2.1 file needs to contain at least the following two tables:
                     - anyway commit_order in most cases is a pretty good estimator of the time that one FINISHED to write a message
                     - and since in 99.99... percent of cases datetime is avalible commit_order despite beeing initially thought of as a laste measure against the time problem also serves as a nice statistic to see in what order commits where actually commited
 
-### DATA REPRESENTAION FORMATS 
-#### time representation 
+### DATA REPRESENTAION FORMATS
+
+#### time representation
+
         - TIME_REP0: time representation in version 2.0
             "minute:hour:day:month:year UTC"
             - the minute string represents a number and can represent the numbers from 0 to 59
@@ -132,129 +145,117 @@ a jlog v2.1 file needs to contain at least the following two tables:
             the hour:minute:second part of the string should conform to the ISO 8601 ISO 8601 time: HH:MM:SS
 
 ### NOTIONS
+
     creation/creation time
-        TODO
-        - what exactly do we man by when the jlog file was created?
+        - what exactly do we mean by when the jlog file was created?
             - when copying a jlog file should it still have the same datetime_created?
-            - files store information, the (temporary)"product" of a process at some point in time, encoded in some format
-            - in this case jlog stores a "notebook", Messsages/Events that are recorded over time and "inserted" into the file. the structure is specified by this document
-            - a jlog is a representation of this "insertion" process, at some point in time, 
+            - files store information, the (temporary)"product" of some "process" at some point in time, encoded in some format
+            - in this case jlog stores a "notebook", a archive of Messsages/Events that are recorded over time and "inserted" into the file. 
+            - a jlog file represents a state in some "insertion", "documentation", "archiving" process, at some point in time, 
                 - the creation_time is supposed to be when this writing down of logs has started
-                - TODO this is still somewhat up to representation
+                    - how old is this archive
+                - TODO this is still somewhat up to interpretation
                     - what if i have two jlogs A und B 
                     - and then i create a new jlog C that is supposed to be a combination of EVERYTHING i inserte into A and B
                         - should this file C's datetime_created be the date when i create the file C or should it be the CREATION TIME of A and B 
                 - another good intuition for the moment of creation COULD ALSO BE that it cant be changed afterwards
                 - I can start a jlog A right and when i find something i wrote 10 years ago and add it to A then this does not mean that process of "documentation" of "things" was started 10 years ago, the process of "documentation" was started now, one of these things that i am NOW documenting/inserting into the jlog was from 10 years ago
         
-    TODO 
-    update time?
+# TODO
 
+### CONVENTIONS
+
+    updating convention
 
 ### OPTIONAL TABLES
+
 #### LABEL EXTENSION
+
         - associtate logs with themes/abstracter ideas, which also makes it easyer to search for a specific log
         - Labels table, a table that stores labels that we use to label the logs 
             the Label table should be created with this query:
-            "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, desscription));"
-            -TODO think about unique constraints                             
+            "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, description));"                          
         - labeling table, a table that serves as a relation betwenn Labels and Logs
             the labeling table should be created with this query:
-            "CREATE TABLE labeling(Log REFERENCES Logs, label REFERENCES Labels);"
-               
+            "CREATE TABLE labeling(Log NOT NULL  REFERENCESLogs, label NOT NULL REFERENCES Labels, UNIQUE(Log, label));"
+        
+        - sublables table, a table that categorizes labels into thurther sublabels
+            "CREATE TABLE sublables(parent NOT NULL REFERENCES Labels, child NOT NULL REFERENCES Labels, UNIQUE(parent, child))
+            - this relation forms a Directed acyclic graph structure 
+        
+        for all these table defenitions it is only required that the specified collumns exist, that their affinity needs to be as specified, and the specifieed constraintss need to exists
 
 #### COMMENTING EXTENSION
-    - enable commenting on stuff
-    - "meta data for comments" a comment could have a small dedicated textfield that allows you to give a small introdoction to the comment?
-    - what about commenting a comment
-    - perhaps the notion of comment is to specific 
-        - for a start it could be more conveninent to start out with just a notion of relation. the notion of two logs having to do with eachother 
 
-    -TODO a mockup table for comments might look something like this:
-        "CREATE TABLE references (refed REFERNCES Logs, refere REFERENCES Logs, referencing TEXT, referenced_as TEXT)
+    - enable referencing other already existing logs when creating a new log
 
-    
-#### GROUPING EXTENSION
-    some individual logs together might be part of a bigger piece of text 
-        - isnt this the same as the LABEL EXTENSION?
-    
+    -references TABLE, a table that describes what other already existing logs the creator of the referer Log was referencing(or commenting, quoting etc.):
+        "CREATE TABLE references (refed REFERENCES NOT NULL Logs, referer REFERENCES NOT NULL Logs, UNIQUE(refed, rerferer))
 
-## TMP AND FUTURE NOTES
-
-Ideas: what about splitting a log into further sublogs 
-    - this for example becomes conveninet when you paste a old jlog file into your jlog and would like to split it smaller chunks(because for example you did not write the whole text file all at once in one go)
-    - i can see this beeing implemented with comments where you paste the original big text document and then you split it up into smaller blocks that you then add to the jlog individually, these small snipets of the big textfile entry reference the big textfile entry 
-
-There is the idea of adding the feature that labels can label labels    
-    - this could be a great for searching and would provide something simmilar to a folder structure to the logs
-    - further though is needed to be surer that it is a actually good idea
-
-
-can you commment on multiple things at once with one comment?
-    - yes in the current version
+## NOTES
 
 idea behind jlog
     - caputre a life long thoughtprocess and memorize interresting outcomes of the thoughtprocess
 
 what is the difference between labels and comments
     - the comment is a event/log itselt!!!!!!
-        - you are not supposed to write a log, and after some time when you realise it has todo with something else you add a "comment relation" from this new log to that other thing
+        - you are not supposed to write a log, and after some time when you REALISE it has todo with something else you add a "comment relation" from this new log to that other thing
         - you have a THING THAT ALREADY EXISTS, YOU HAVE SOMETHING TO SAY that has to do WITH THAT THING OF WHICH YOU ARE CURRENTL!!! AWARE OF, you add this something you said to the jlog as well as the information that it has consiously todo with that thing thats already existing
-    - by adding a commenting relation between two logs the NEWER log is essentially "quoting" the older log!
-    - you dont need a commenting relation to do comments. on could youst say directly inside the text what logs are beeing referenced/commented on 
-        - the commenting relaion stores this information in a machine friendly format which allows for the machine to better understand the relations between logs which for example allows for a better automated navigation between logs inside the jlog
+    - by adding a commenting relation between two logs the NEWER log is essentially "quoting", referencing, commenting on the older log!
+    - you dont need a commenting relation to do comments. on could youst say directly inside the text what logs are beeing referenced/commented on
+        - the commenting relaion stores this information in a machine friendly format which allows for the machine to better understand the relations between logs which for example allows for a better automated navigation between logs since the interface can easily understand the structure
     - one can also think about commenting in the sense of transitivity
         - for example: if A is comented by B and i comment B with C is C also commenting A?
             - if so the question arrises if we should enforce some kind of simplification to remove redundant relationships
         - depending on how we define what a comment is we can look at it differently
             - if one thing beeing a comment of another thing just means that these things have something to do with eachother then the relatin is transitive, because if C has too with B and B hast todo with A then C has something to do with A
-            - if instead we define one thing commenting another as meaning that the writer had conciously in mind that another thing when writing the log, then the relation is not always transitive
-                - C could for example just comment on the orthography of B without having in mind that B is commenting A
-    - we can think of comments as thought paths. we can think of them as representing and storing chains of thought   
+        - if instead we define one thing commenting another as meaning that the writer had conciously in mind that another thing when writing the log, then the relation is not always transitive
+            - C could for example just comment on the orthography of B without having in mind that B is commenting A
+    - we can think of comments as thought paths. we can think of them as representing and storing chains of thought
     - it could be useful that logs have also the two following attributes:
-        - the name under which the COMMENTED LOG is referenced
-            - if you comment multiple different logs this might come in handy
+        - the name under which the COMMENTED LOG is referenced in the referer Log
+            - if you comment multiple different logs inside of one Log this might come in handy, similar to how in a scientific paper you have different numbers for the papers you are referencing
         - the part in the COMMENTED LOG that is beeing referenced
             - this might come in handy if you want to address two different things in the same COMMENTED LOG
     - can a log comment another log MULTIPLE TIMES?
-        - for example a log B might comment 2 phrases of log 
+        - for example a log B might comment 2 phrases of log
     - what about commenting stuff that exists outside of the log? could we do that
-    - we can approach this quesition by looking at the conept of labels and comments as they arise in the process of solving 
+    - we can approach this quesition by looking at the conept of labels and comments as they arise in the process of solving
     two problems
-        - problem 1. 
+        - problem 1.
             - adding information to logs or relating logs with eachother  
-            - IDEA the act if adding information to a log can itself be thoughtof as a log 
-            - allow logs to be connected witheachother 
+            - IDEA the act if adding information to a log can itself be thoughtof as a log
+            - allow logs to be connected witheachother
             - this forms a information NETWORK where logs are the nodes and there are various types of relations between logs
-                - temporal relations 
-                - themical relations 
+                - temporal relations
+                - themeical relations
         - broblem two.
             - finding a log in this vast "set"/"network" of nodes
-            - you can look for a log by 
-            - idea for a log you can add a list of search terms 
-    - both have to do with logs 
-    - they provide CONTEXT 
+            - you can look for a log by
+            - idea for a log you can add a list of search terms
+    - both have to do with logs
+    - they provide CONTEXT
         - both provide CONTEXT for logs
     - writing something down indicates that you intend to save it for later
-    - any type of information yyou cann add with labels you can also add with comments 
-    - comments are better fit to add information to already existing logs 
-    - as a jlog grows in size, containing more and more logs, there arises the problem of finding what you are looking for 
+    - any type of information you cann add with labels you can also add with comments?
+    - comments are better fit to add information to already existing logs
+    - as a jlog grows in size, containing more and more logs, there arises the problem of finding what you are looking for
     - comments are just logs like anythin every other log. Another addition to a already big constelation of logs
-    - to find the log you are looking for you have various options. 
-        - date, duration, occuring words in the text, id, rowid 
-        - the above datatypes are 
-    - we can think of labels in another way    
-        - imagine each log had a list of search terms attached to it. this is the sturcture that labels provide 
+    - to find the log you are looking for you have various options.
+        - date, duration, occuring words in the text, id, rowid
+        - the above datatypes are
+    - we can think of labels in another way
+        - imagine each log had a list of search terms attached to it. this is the sturcture that labels provide
         - more specific search terms can be part of more generall search terms  
-    - Labels 
-        - Labeling something means that 
-        - Labels provide a PERSONALIZED datastructure for finding logs 
-            - on can consider making Labels a "per user thing" once we implement users 
-        - grouping/labeling logs (presumably on things that they share) so that you can later find them better 
+    - Labels
+        - Labeling something means that
+        - Labels provide a PERSONALIZED datastructure for finding logs
+            - on can consider making Labels a "per user thing" once we implement users
+        - grouping/labeling logs (presumably on things that they share) so that you can later find them better
         - labels clarify information, strucutrize information, make information easyer to search
-        - but labels also CAN ADD valuable information to logs 
-            - for example geographical labels might help pinpoint the place where the log was writen 
-            - generally meta data that is not stored in the log it self can be added via comments and via labels 
+        - but labels also CAN ADD valuable information to logs
+            - for example geographical labels might help pinpoint the place where the log was writen
+            - generally meta data that is not stored in the log it self can be added via comments and via labels
 
     what about when you want to add a reference between two logs at a later point in time?
         - first we need to understand why you add that reference 
@@ -265,22 +266,14 @@ what is the difference between labels and comments
             - we are saying these things have to do with eachother?
                 - what do they have to do with eachother?
 
-                
-
-TODO add documentation to the old_commit_order and the old_time_started because both these fields get modified in the upgrade
-    it could be nice to document where these fields should be stored
-
-
-
 TODO how do comments generalize when we are not talking about text anymore
     - in version 2.2 we could enable peopole to comment on images?
-        - maybe even provide a pointer to the exact thing that they are commenting on?
-            - then the commenting extension would need to be able to specify pixels on a image 
+        - maybe even provide a pointer to the exact thing on the image that they are commenting on?
+            - then the commenting extension would need to be able to specify pixels on a image
 
-TODO maybe we should put update information not into the INFO table but instead into a dedicated table that documents all the changes of the file in its lifetime 
-the Logs table sounds perfect for this 
-    - for one it allows to do comments on a update 
-
+TODO maybe we should put update information not into the INFO table but instead into a dedicated table that documents all the changes of the file in its lifetime
+the Logs table sounds perfect for this
+    - for one it allows to do comments on a update
 
 TODO idea for jlog 2.2
     Logs table
@@ -288,7 +281,7 @@ TODO idea for jlog 2.2
         #TODO does the notion of time started and duration even make sense anymore if we can add multiple data
         # maybe it is a good idea to make time data to also be a feature or something
             # a feature per data
-    
+
     #TODO does the notion make sense of having multiple data be part of the same feature 
     Data table
         "CREATE TABLE Data(partof REFERENCES Logs, pid INTEGER, data BYTES, UNIQUE(partof, pid))
@@ -317,19 +310,20 @@ TODO idea for jlog 2.2
 
     #TODO what about when there are duplicate files?
 
-
-
-#TODO furthwer down the line could we perhaps split a jlog file into multiple files?
+# TODO furthwer down the line could we perhaps split a jlog file into multiple files?
     - for example what if we want to "seperate" between "documenting" soemthing work related and "documenting" something private?
         - here it might be useful to have multiple jlog files instead of just one single one
             - but what if some work related and private related things overlap?
         - here we may start talking about shared storeage or something
 
-#TODO i am also thinking about that adding a date added filed may also be a good thing 
+# TODO i am also thinking about that adding a date added filed may also be a good thing
 
-
-#TODO in future versions we could add a featur that allows you to add the datetime writing a log ended into the datetime_started field
+# TODO in future versions we could add a feature that allows you to add the datetime writing a log ended into the datetime_started field
     - imagine you are somewhere where you cant know the current time, and your device cant measure the passing of time
-    - but when you finish your log you want to write and you when you finish you can suddenly know the current time 
-        - maybe because the power came back on and now another peer can tell you the time 
+    - but when you finish your log you want to write and you when you finish you can suddenly know the current time
+        - maybe because the power came back on and now another can tell you the time
     - in this case we cant reverseengeneer the time when writing the log was started. but adding a log without the information when the log ended looses information :(
+
+TODO there might also be another problem in the Future
+    what if you reference a specific part of a text but then that text changes. This could cause the reference to not work correctly since the data it is referencing changed
+

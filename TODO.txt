@@ -1,1 +1,16 @@
-organize project
+create a new format that solves the following problems  
+    - replace old format on how datetimes are stored
+    - adds ability to comment
+    => revise and improve the spec for version 2.1 
+        - make sure the commenting and labeling etension are defined 
+
+
+add more functionality to the interface 
+    - reading jlogs 
+
+it sees that in the jlog cli we used time() instead of gmtime()
+which one is wright
+
+both seem to be doing the same thing 
+  time() gives a float stroing the time since the epoch
+  gmtime() returns a time struct of the current utc time "If secs is not provided or None, the current time as returned by time() is used"

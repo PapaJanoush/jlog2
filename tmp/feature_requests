@@ -16,3 +16,8 @@ beeing able to split up a jlog into multiple files?
 joinging multiple jlogs into one big jlog?
 
 test suite for the files?
+
+
+Ideas: what about splitting a log into further sublogs 
+    - this for example becomes conveninet when you paste a old jlog file into your jlog and would like to split it smaller chunks(because for example you did not write the whole text file all at once in one go)
+    - i can see this beeing implemented with comments where you paste the original big text document and then you split it up into smaller blocks that you then add to the jlog individually, these small snipets of the big textfile entry reference the big textfile entry 
