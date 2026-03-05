@@ -177,7 +177,7 @@ a jlog v2.1 file needs to contain at least the following two tables:
             "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, description));"                          
         - labeling table, a table that serves as a relation betwenn Labels and Logs
             the labeling table should be created with this query:
-            "CREATE TABLE labeling(Log NOT NULL  REFERENCESLogs, label NOT NULL REFERENCES Labels, UNIQUE(Log, label));"
+            "CREATE TABLE labeling(Log NOT NULL  REFERENCES Logs, label NOT NULL REFERENCES Labels, UNIQUE(Log, label));"
         
         - sublables table, a table that categorizes labels into thurther sublabels
             "CREATE TABLE sublables(parent NOT NULL REFERENCES Labels, child NOT NULL REFERENCES Labels, UNIQUE(parent, child))
@@ -190,7 +190,7 @@ a jlog v2.1 file needs to contain at least the following two tables:
     - enable referencing other already existing logs when creating a new log
 
     -references TABLE, a table that describes what other already existing logs the creator of the referer Log was referencing(or commenting, quoting etc.):
-        "CREATE TABLE references (refed REFERENCES NOT NULL Logs, referer REFERENCES NOT NULL Logs, UNIQUE(refed, rerferer))
+        "CREATE TABLE references (refed NOT NULL REFERENCES Logs, referer NOT NULL REFERENCEE Logs, UNIQUE(refed, rerferer))
 
 ## NOTES
 
@@ -311,6 +311,7 @@ TODO idea for jlog 2.2
     #TODO what about when there are duplicate files?
 
 # TODO furthwer down the line could we perhaps split a jlog file into multiple files?
+
     - for example what if we want to "seperate" between "documenting" soemthing work related and "documenting" something private?
         - here it might be useful to have multiple jlog files instead of just one single one
             - but what if some work related and private related things overlap?
@@ -319,6 +320,7 @@ TODO idea for jlog 2.2
 # TODO i am also thinking about that adding a date added filed may also be a good thing
 
 # TODO in future versions we could add a feature that allows you to add the datetime writing a log ended into the datetime_started field
+
     - imagine you are somewhere where you cant know the current time, and your device cant measure the passing of time
     - but when you finish your log you want to write and you when you finish you can suddenly know the current time
         - maybe because the power came back on and now another can tell you the time
@@ -326,4 +328,3 @@ TODO idea for jlog 2.2
 
 TODO there might also be another problem in the Future
     what if you reference a specific part of a text but then that text changes. This could cause the reference to not work correctly since the data it is referencing changed
-

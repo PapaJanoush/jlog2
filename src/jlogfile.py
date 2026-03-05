@@ -14,26 +14,26 @@ JLOG2_0_VERSIONSTR = "2.0"
 JLOG2_1_VERSIONSTR = "2.1"
 
 
-JLOG2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = "time_started"
-
-
+J2_0_LOGS_TIME_STARTED = "time_started"
+J2_0_INFO_DATETIME_CREATED = "date_created"
+J2_0_LOGS = "Logs"
+J2_0_LOGS_COMMIT_ORDER = "commit_order"
 # TODO verify that these variables NEVER CHANGE AT RUNTIME TO PREVENT SQL INJECTIONS
 # TODO if i am not mistaken sqlite does not allow prepared statement parameters as names for tables r collumns
 INFO_TABLE_VERSION_KEY = "version"
 # TODO time has been changed to datetime
-JLOG2_1_INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY = "datetime_updated_to_2.1"
-JLOG2_1_INFO_TABLE_TIME_CREATED_KEY = "datetime_created"
-JLOG2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = (
-    JLOG2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME
-)
-JLOG2_1_LABELING_TABLE_NAME = "labeling"
-
+J2_1_INFO_TIME_UPDATED_TO_2_1_VERSION_KEY = "datetime_updated_to_2.1"
+J2_1_INFO_PREV_VERSION_TO_2_1_UPDATE_KEY = "previous_version_to_2.1"
+J2_1_INFO_TIME_CREATED_KEY = "datetime_created"
+J2_1_LOGS_TIME_STARTED = J2_0_LOGS_TIME_STARTED
+J2_1_LABELING_TBL_NM = "labeling"
+J2_1_SUBLABELS_TBL_NM = "sublabels"
+J2_1_REFERECES_TBL_NM = "references"
+J2_1_LOGS_COMMIT_ORDER = J2_0_LOGS_COMMIT_ORDER
 
 NEWEST_JLOG_VERSION = JLOG2_1_VERSIONSTR
 NEWEST_JLOG_DESCRIPTION = "a file to write down text"
-NEWEST_JLOG_VERSION_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = (
-    JLOG2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME
-)
+NEWEST_JLOG_VERSION_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME = J2_1_LOGS_TIME_STARTED
 
 
 # recieves a transaction
@@ -176,7 +176,7 @@ class affinity(Enum):
     BLOB = "BLOB"
 
 
-class collumn_desriptor(NamedTuple):
+class column_descriptor(NamedTuple):
     affinity: affinity  # the affinity of the collumn
     notnull: bool  # the entry at index 1 determines weather the collumn should be allowed to be null
     # False -> collumn is allowed to be null
@@ -206,117 +206,148 @@ class reference_constraint(NamedTuple):
 def __check_table(
     conn: sqlite3.Cursor,
     tablename: str,
-    collumns: dict[str, collumn_desriptor],
+    collumns: dict[str, column_descriptor],
     unique_constraints: set[
-        Iterable[str]
+        set[str]
     ] = set(),  # a "set" of unique constraints, each unique constraint is a "set" of collumns inside the collumn with name tablename
-    references: Iterable[reference_constraint] = [],
+    references: set[reference_constraint] = set(),
 ) -> list[Exception] | None:
     # the collumns describe the name, affinity and if the collumn is NOT NULL for each column
     # we allow the affinity to also be none in the case of references
     # TODO think if that is a valid choice
-
-    errors = []
-    if not conn.execute(
-        "SELECT * FROM sqlite_master WHERE type='table' AND name=?", (tablename,)
-    ).fetchall():
-        errors.append(
-            Exception(
-                f"The Table: {tablename} does not seem to exist inside of this jlog"
+    errors: list[Exception] = []
+    try:
+        if not conn.execute(
+            "SELECT * FROM sqlite_master WHERE type='table' AND name=?", (tablename,)
+        ).fetchall():
+            errors.append(
+                Exception(
+                    f"The Table: {tablename} does not seem to exist inside of this jlog"
+                )
             )
-        )
-        return errors
+            return errors
 
-    # Verify Logs table columns using PRAGMA (reflects current state)
-    # TODO SQL injection potential!!!!!!
-    pragma_result = conn.execute(f"PRAGMA table_info({tablename})").fetchall()
-    # pragma_result format: (cid, name, type, notnull, dflt_value, pk)
+        # Verify Logs table columns using PRAGMA (reflects current state)
+        # TODO SQL injection potential!!!!!!
+        pragma_result = conn.execute(f"PRAGMA table_info({tablename})").fetchall()
+        # pragma_result format: (cid, name, type, notnull, dflt_value, pk)
 
-    if not pragma_result:
-        errors.append(
-            Exception(
-                f"Unable to read {tablename} table schema with a PRAGMA statement"
+        if not pragma_result:
+            errors.append(
+                Exception(
+                    f"Unable to read {tablename} table schema with a PRAGMA statement"
+                )
             )
-        )
-        return errors
+            return errors
 
-    labeling_column_info = {
-        row[1]: {
-            "type": row[2],
-            "notnull": row[3],
-            "dflt_value": row[4],
-            "pk": row[5],
+        labeling_column_info = {
+            row[1]: {
+                "type": row[2],
+                "notnull": row[3],
+                "dflt_value": row[4],
+                "pk": row[5],
+            }
+            for row in pragma_result
         }
-        for row in pragma_result
-    }
-    for col_name, properties in collumns:
-        if col_name not in labeling_column_info:
-            estr = f"Could not find required column: {col_name} inside of the existing collumns: {labeling_column_info} of the table {tablename}"
-            errors.append(Exception(estr))
-        reqd_affinity = properties[0]
-        if (
-            reqd_affinity is not affinity.NOTIMPORTANT
-            and reqd_affinity != labeling_column_info[col_name]["type"]
-        ):
-            errors.append(
-                Exception(
-                    f"{tablename} table column '{col_name}' has wrong type. Expected: {reqd_affinity}, Got: {labeling_column_info[col_name]['type']}"
-                )
-            )
-        notnull = properties[1]
-        if notnull != labeling_column_info[col_name]["notnull"]:
-            errors.append(
-                Exception(
-                    f"in the table {tablename} the collumn {col_name} is supposed to have notnull={notnull} but it was {labeling_column_info[col_name]['notnull']}"
-                )
-            )
-        pk = properties[2]
-        if pk != (labeling_column_info[col_name]["pk"] >= 1):
-            if pk:
+        for col_name, properties in collumns:
+            if col_name not in labeling_column_info:
+                estr = f"Could not find required column: {col_name} inside of the existing collumns: {labeling_column_info} of the table {tablename}"
+                errors.append(Exception(estr))
+            reqd_affinity = properties[0]
+            if (
+                reqd_affinity is not affinity.NOTIMPORTANT
+                and reqd_affinity != labeling_column_info[col_name]["type"]
+            ):
                 errors.append(
                     Exception(
-                        f"in the table {tablename} the column {colname} is supposed to be part of the primry key"
+                        f"{tablename} table column '{col_name}' has wrong type. Expected: {reqd_affinity}, Got: {labeling_column_info[col_name]['type']}"
                     )
                 )
-            else:
+            notnull = properties[1]
+            if notnull != labeling_column_info[col_name]["notnull"]:
                 errors.append(
                     Exception(
-                        f"in the table {tablename} the column {col_name} is supposed to not be part of the primary key"
+                        f"in the table {tablename} the collumn {col_name} is supposed to have notnull={notnull} but it was {labeling_column_info[col_name]['notnull']}"
                     )
                 )
+            pk = properties[2]
+            if pk != (labeling_column_info[col_name]["pk"] >= 1):
+                if pk:
+                    errors.append(
+                        Exception(
+                            f"in the table {tablename} the column {col_name} is supposed to be part of the primry key"
+                        )
+                    )
+                else:
+                    errors.append(
+                        Exception(
+                            f"in the table {tablename} the column {col_name} is supposed to not be part of the primary key"
+                        )
+                    )
 
-    # TODO we dont terminate on errors directly but we need to decide when to stop and return the errors
-    # Check commit_order has UNIQUE constraint
-    # PRAGMA index_list shows all indexes on the table
-    index_list = conn.execute("PRAGMA index_list(Logs)").fetchall()
-    # index_list format: (seq, name, unique, origin, partial)
-    #
-    #
-    present_indexes = set()
-    Labels_has_correc_unique_constraint = False
-    for index in index_list:
-        if str(index[2]) == "1":  # if the index is unique
-            # get more information about that index
-            index_name = index[1]
-            index_info = conn.execute(f"PRAGMA index_info('{index_name}')").fetchall()
-            # index_info format: rank of the collumn indise the index, rank of the collumn inside of the the table, name of the colllum (null if rowid or expression)
-            # Check if it's a single-column index on commit_order
-            idx_col_nms = (ent[2] for ent in index_info)
-            for unique_col_ls in unique_constraints:
-                if set(unique_col_ls) == set(idx_col_nms):
-                    # TODO i think this should not break even if there are multiple indexes for the same set of collumn names but i am not sure
-                    present_indexes.add(unique_col_ls)
+        # TODO we dont terminate on errors directly but we need to decide when to stop and return the errors
+        # Check commit_order has UNIQUE constraint
+        # PRAGMA index_list shows all indexes on the table
+        # TODO SQL injeciton potential
+        index_list = conn.execute(f"PRAGMA index_list({tablename})").fetchall()
+        # index_list format: (seq, name, unique, origin, partial)
+        #
+        #
+        present_indexes = set()
+        Labels_has_correc_unique_constraint = False
+        for index in index_list:
+            if str(index[2]) == "1":  # if the index is unique
+                # get more information about that index
+                index_name = index[1]
+                index_info = conn.execute(
+                    f"PRAGMA index_info('{index_name}')"
+                ).fetchall()
+                # index_info format: rank of the collumn indise the index, rank of the collumn inside of the the table, name of the colllum (null if rowid or expression)
+                # Check if it's a single-column index on commit_order
+                idx_col_nms = set(ent[2] for ent in index_info)
+                for unique_col_ls in unique_constraints:
+                    if set(unique_col_ls) == idx_col_nms:
+                        # TODO i think this should not break even if there are multiple indexes for the same set of collumn names but i am not sure
+                        present_indexes.add(unique_col_ls)
 
-    if present_indexes != unique_constraints:
-        missing = unique_constraints - present_indexes
-        for ent in missing:
-            errors.append(
-                Exception(
-                    f"for table{tablename} could not find a unique_constraint for the following columns {ent} inside of the indexes: {index_list}"
+        assert present_indexes <= unique_constraints
+        if present_indexes != unique_constraints:
+            missing = unique_constraints - present_indexes
+            for ent in missing:
+                errors.append(
+                    Exception(
+                        f"for table{tablename} could not find a unique_constraint for the following columns {ent} inside of the indexes: {index_list}"
+                    )
                 )
-            )
+        # TODO SQL injection potential
+        reference_list = conn.execute(f"PRAGMA foreign_key_list({tablename})")
+        # refernence list struture according to https://stackoverflow.com/questions/44424476/output-of-the-sqlites-foreign-key-list-pragma
+        # _, _, table, child_key, parent_key, _, _, _
+        present_refernces = set()
+        for ref in reference_list:
+            for needed_ref in references:
+                if (
+                    needed_ref[0] == ref[2]
+                    and needed_ref[1] == ref[3]
+                    and needed_ref[2] == ref[4]
+                ):
+                    present_refernces.add(needed_ref)
 
-    reference_list = conn.execute()
+        assert present_refernces <= references
+        if present_refernces != references:
+            for ref in references - present_refernces:
+                errors.append(
+                    Exception(
+                        f"error while checking table: {tablename}. there seems to be no reference for: {ref}"
+                    )
+                )
+        if len(errors) != 0:
+            return errors
+        return None
+    except Exception as e:
+        return [
+            Exception(f"a exception {e} occured while checking the table {tablename}")
+        ] + (errors)
 
 
 # recieves a transaction/Cursor
@@ -389,7 +420,22 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
             - with the NOT NULL
             - and a UNIQUE INDEX
         """
-
+        # we also implement the check with another helper function i developed
+        res = __check_table(
+            conn,
+            "Logs",
+            {
+                "text": column_descriptor(affinity.TEXT, False, False),
+                "time_started": column_descriptor(affinity.TEXT, False, False),
+                "duration_sec": column_descriptor(affinity.REAL, False, False),
+                "commit_order": column_descriptor(affinity.INTEGER, True, False),
+            },
+            set([set("commit_order")]),
+        )
+        if res != None:
+            return Exception(
+                f"the Logs table did not pass the check, here is the response: {res}"
+            )
         # Check if Logs table exists
         result = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='Logs'"
@@ -492,7 +538,7 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
 
         if conn.execute(
             "SELECT * FROM sqlite_master WHERE type='table' AND name='Labels'"
-        ):
+        ).fetchone():
             needed_entries = {"name": "TEXT", "description": "TEXT"}
             # get the collumns of the Labels table
             labeling_collumns = conn.execute("PRAGMA table_info(Labels)").fetchall()
@@ -561,18 +607,18 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
         """
         if conn.execute(
             "SELECT * FROM sqlite_master WHERE type='table' AND name=?",
-            (JLOG2_1_LABELING_TABLE_NAME,),
-        ):
+            (J2_1_LABELING_TBL_NM,),
+        ).fetchone():
             needed_entries = {"name": "", "description": ""}
             # get the collumns of the Labels table
             labeling_collumns = conn.execute(
-                "PRAGMA table_info(?)", (JLOG2_1_LABELING_TABLE_NAME)
+                "PRAGMA table_info(?)", (J2_1_LABELING_TBL_NM)
             ).fetchall()
             # pragma_result format: (cid, name, type, notnull, dflt_value, pk)
 
             if not labeling_collumns:
                 return Exception(
-                    f"Errror: could not find any collumns in the {JLOG2_1_LABELING_TABLE_NAME} table"
+                    f"Errror: could not find any collumns in the {J2_1_LABELING_TBL_NM} table"
                 )
 
             labeling_column_info = {
@@ -627,7 +673,72 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
                 return Exception(
                     f"Logs table commit_order column missing UNIQUE constraint inside of the indexes: {index_list}"
                 )
+            res = __check_table(
+                conn,
+                "labeling",
+                {
+                    "Log": column_descriptor(affinity.NOTIMPORTANT, True, False),
+                    "label": column_descriptor(affinity.NOTIMPORTANT, True, False),
+                },
+                set([set(["Log", "label"])]),
+                set(
+                    [
+                        reference_constraint("Logs", "Log", "rowid"),
+                        reference_constraint("Labels", "label", "rowid"),
+                    ]
+                ),
+            )
+            if res != None:
+                return Exception(
+                    f"checking the labeling table failed, here is more info: {res}"
+                )
 
+        # TODO SQL injection potential
+        if conn.execute(
+            f"SELECT * FROM sqlite_master WHERE type='table' AND name='{J2_1_SUBLABELS_TBL_NM}';"
+        ).fetchone():
+            res = __check_table(
+                conn,
+                J2_1_SUBLABELS_TBL_NM,
+                {
+                    "parent": column_descriptor(affinity.NOTIMPORTANT, True, False),
+                    "child": column_descriptor(affinity.NOTIMPORTANT, True, False),
+                },
+                set([set(["parent", "child"])]),
+                set(
+                    [
+                        reference_constraint("Labels", "parent", "rowid"),
+                        reference_constraint("Labels", "child", "rowid"),
+                    ]
+                ),
+            )
+            if res != None:
+                return Exception(
+                    f"checking if the sublabels tbale is correct failed, here is more info: {res}"
+                )
+        if conn.execute(
+            "SELECT * FROM sqlite_master WHERE type='table' AND name = '{J2_1_REFERECES_TBL_NM}'"
+        ).fetchone():
+            res = __check_table(
+                conn,
+                "references",
+                {
+                    "refed": column_descriptor(affinity.NOTIMPORTANT, True, False),
+                    "referer": column_descriptor(affinity.NOTIMPORTANT, True, False),
+                },
+                set([set(["refed", "referer"])]),
+                set(
+                    [
+                        reference_constraint("Logs", "refed", "rowid"),
+                        reference_constraint("Logs", "referer", "rowid"),
+                    ]
+                ),
+            )
+
+            if res != None:
+                return Exception(
+                    f"a error occured while checking hte table references, here is more info: {res}"
+                )
         return None
 
     except sqlite3.Error as e:
@@ -686,6 +797,7 @@ def update_v2_0_to_v2_1_lossles(
     # TODO check that the file is in a absoluteley CORRECT FILE FORMAT, no checks should be skipped
     try:
         with sqlite3.connect(file.abspath) as conn:
+            # TODO the logic of this program relies on the "assumption" that if the "OR ROLLBACK" clause or similar clauses cause the execute and executescript methods to raise a exception!!!
             conn.execute("BEGIN TRANSACTION EXCLUSIVE")
             err = check_valid_jlog_file_v2_0(conn.cursor())
             if err != None:
@@ -696,10 +808,10 @@ def update_v2_0_to_v2_1_lossles(
                     f"ERROR while updating jlog file from verion 2.0 to 2.1: {err}"
                 )
             log(0, "starting to update the file")
-            update_start_datetime: str = __time_UTC_jlog2_1_format()
+            update_start_datetime_str: str = __time_UTC_jlog2_1_format()
             # rename the "date_created" attribute to "time_created"
             rows_time_created_old_format = conn.execute(
-                "SELECT value FROM INFO WHERE key = ?", ("date_created",)
+                "SELECT value FROM INFO WHERE key = ?", (J2_0_INFO_DATETIME_CREATED,)
             ).fetchall()
             # f the date_createad exists update it
             if len(rows_time_created_old_format) == 1:
@@ -712,12 +824,13 @@ def update_v2_0_to_v2_1_lossles(
                     raise Exception(
                         f"TIME FORMAT ISSUE: {time_created_old_format} != {time_created_new_format}"
                     )
-                conn.execute("DELETE FROM INFO WHERE key = 'date_created'")
                 conn.execute(
-                    "INSERT INTO INFO(key, value) VALUES(?, ?)",
-                    (JLOG2_1_INFO_TABLE_TIME_CREATED_KEY, time_created_new_format),
+                    "INSERT OR ROLLBACK INTO INFO(key, value) VALUES(?, ?)",
+                    (J2_1_INFO_TIME_CREATED_KEY, time_created_new_format),
                 )
-
+                conn.execute(
+                    "DELETE FROM INFO WHERE key = ?", (J2_0_INFO_DATETIME_CREATED,)
+                )
             # update Log table
             # commit_order now has a unique constraint
             old_commit_order_name = (
@@ -727,18 +840,31 @@ def update_v2_0_to_v2_1_lossles(
                 "old_time_started_deprectaded_since_update_to_version_2_1"
             )
             conn.executescript(
-                f"ALTER TABLE Logs RENAME COLUMN commit_order TO {old_commit_order_name};"
-                f"ALTER TABLE Logs RENAME COLUMN {JLOG2_0_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TO {old_time_started_name};"
-                f"ALTER TABLE Logs ADD COLUMN commit_order INTEGER NOT NULL DEFAULT (67);"
-                # add a unique constraint
-                f"ALTER TABLE Logs ADD COLUMN {JLOG2_1_LOGS_TABLE_TIME_STARTED_COLLUMN_NAME} TEXT"
+                # TODO SQL INJECTION POTENTIAL
+                f"ALTER TABLE Logs RENAME COLUMN {J2_0_LOGS_COMMIT_ORDER} TO {old_commit_order_name};"
+                f"ALTER TABLE Logs RENAME COLUMN {J2_0_LOGS_TIME_STARTED} TO {old_time_started_name};"
+                f"ALTER TABLE Logs ADD COLUMN {J2_1_LOGS_COMMIT_ORDER} INTEGER NOT NULL DEFAULT (67);"
+                # we add the unique constraint later
+                f"ALTER TABLE Logs ADD COLUMN {J2_1_LOGS_TIME_STARTED} TEXT"
             )
             # new format for the time:
-            # TODO make it so that the sql fails if a string cant be converted to
-            conn.executescript(
+            # TODO make it so that the sql fails if a string cant be converted to the new format
+            conn.execute(
+                # TODO SQLINJECTION POTENTIAL
                 ""
-                f"UPDATE Logs SET commit_order = {old_commit_order_name}, time_started = strftime('{__time_UTC_jlog2_1_scheme}', substr({old_time_started_name}, 16, 4) || '-' || substr({old_time_started_name}, 13,2) || '-' || substr({old_time_started_name}, 10,2) || 'T' || substr({old_time_started_name}, 7, 2) || ':' || substr({old_time_started_name}, 4, 2) ||':'|| substr({old_time_started_name}, 1, 2))"
+                f"UPDATE OR ROLLBACK Logs SET {J2_1_LOGS_COMMIT_ORDER} = {old_commit_order_name}, {J2_1_LOGS_TIME_STARTED} = strftime('{__time_UTC_jlog2_1_scheme}', substr({old_time_started_name}, 16, 4) || '-' || substr({old_time_started_name}, 13,2) || '-' || substr({old_time_started_name}, 10,2) || 'T' || substr({old_time_started_name}, 7, 2) || ':' || substr({old_time_started_name}, 4, 2) ||':'|| substr({old_time_started_name}, 1, 2))"
             )
+            # TODO SQL INJECTION POTENTIAL
+            badrows = conn.execute(
+                f"SELECT * FROM {J2_0_LOGS} WHERE ({J2_0_LOGS_TIME_STARTED} ISNULL) XOR ({old_time_started_name} ISNULL)"
+            ).fetchall()
+            if len(badrows) > 0:
+                conn.execute(f"ROLLBACK")
+                conn.rollback()
+                return Exception(
+                    f"some rows dates could not be converted correctly {badrows[1]}"
+                )
+            # now we add the unique constraint to the commit_order
             conn.execute("CREATE UNIQUE INDEX idx_commit_order ON Logs(commit_order);")
             # update Labels and labeling table if they exist?
             old_labels_name = "old_Labels_deprectaded_since_update_to_version_2_1"
@@ -746,7 +872,7 @@ def update_v2_0_to_v2_1_lossles(
                 ""
                 f"ALTER TABLE Labels RENAME TO {old_labels_name};"
                 "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, description));"
-                f"INSERT INTO Labels SELECT * FROM {old_labels_name};"
+                f"INSERT OR ROLLBACK INTO Labels SELECT * FROM {old_labels_name};"
             )
             # the labeling table stays the same
             conn.execute(
@@ -758,10 +884,12 @@ def update_v2_0_to_v2_1_lossles(
             )
             # TODO should this be the datetime that the update started or the datetime that the update was finished
             conn.execute(
-                "INSERT INTO INFO(key, value) VALUES (?,?);",
+                "INSERT INTO INFO(key, value) VALUES (?,?), (?,?);",
                 (
-                    JLOG2_1_INFO_TABLE_TIME_UPDATED_TO_2_1_VERSION_KEY,
-                    update_start_datetime,
+                    J2_1_INFO_TIME_UPDATED_TO_2_1_VERSION_KEY,
+                    update_start_datetime_str,
+                    J2_1_INFO_PREV_VERSION_TO_2_1_UPDATE_KEY,
+                    JLOG2_0_VERSIONSTR,
                 ),
             )
             err = __check_valid_jlog_file_version_2_1(conn.cursor())
@@ -840,7 +968,7 @@ def __init_empty_sqlite_jlog_file(f: sqlite3.Connection) -> Exception | None:
             """)
         # TODO instead of using a key named date_created the version 2.1 uses a key datetime_created
         conn = f.execute(
-            f"INSERT INTO INFO (key, value) VALUES ({JLOG2_1_INFO_TABLE_TIME_CREATED_KEY}, ?)",
+            f"INSERT INTO INFO (key, value) VALUES ({J2_1_INFO_TIME_CREATED_KEY}, ?)",
             (__time_UTC_jlog2_1_format(cur_time),),
         )
         err = check_valid_jlog_file_newest_version(conn)

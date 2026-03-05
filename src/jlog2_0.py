@@ -1,87 +1,86 @@
 import jlogfile as jfl
 from src.applog import log
-import time
+import time 
 import re
-import sys
+import sys 
 import subprocess
 import os
 import filemanager as fm
 
-
-def strlike(a: str, b: str) -> bool:
+def strlike(a : str, b : str) -> bool:
     blen = len(b)
     alen = len(a)
-    if alen == 0:
+    if(alen == 0):
         return False
-    if alen > blen:
+    if(alen > blen):
         return False
     for i in range(0, alen):
-        if a[i] != b[i]:
+        if(a[i] != b[i]):
             return False
     return True
 
-
 def removeleadspaces(s: str) -> str:
     for i in range(0, len(s)):
-        if s[i] != " ":
+        if(s[i] != ' '):
             return s[i:]
 
-    return ""
-
-
+    return ''
 def print_help_for_start_menu():
-    log(0, "help not implemented yet")
-
+    log(0,"help not implemented yet")
 
 def __curtime_dbformated_v2_0():
     current_time = time.gmtime()
     return time.strftime("%S:%M:%H:%d:%m:%Y UTC", current_time)
 
-
 def __curtime_dbformated_v2_1():
     current_time = time.gmtime()
-    # implemented according to the following standard
-    # YYYY-MM-DDThh:mm:ssTZD
+    #implemented according to the following standard
+    #YYYY-MM-DDThh:mm:ssTZD 
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", current_time)
 
 
-def __empty_text(s: str):
+def __empty_text(s : str):
     if len(s) == 0:
         return True
     if re.fullmatch(r"( ,\n)*", s):
-        return True
+        return True 
     return False
 
 
-# executes a text editor that writes the log to a file. then the content of that text file gets read
-def __input_text(command: list[str], filepath: str):
+#executes a text editor that writes the log to a file. then the content of that text file gets read 
+def __input_text(command : list[str], filepath :str) -> str| Exception:
     # stop the thread until the prcess has been executed
-    with fm.grant_open():
-        outfile = open(filepath, "w+")
-        outfile.close()
-        subprocess.run(command)
-        outfile = open(filepath, "r")
-        ret = outfile.read()
-        outfile.close()
-        return ret
+    # TODO ensure that it is an absolute path
+    try:
+        with fm.grant_open(filepath, "r+")[0]:
+            outfile = open(filepath, "w+")
+            outfile.close()
+            subprocess.run(command)
+            outfile = open(filepath, "r")
+            ret = outfile.read()
+            outfile.close()
+            return ret
+    except Exception as e: 
+        return Exception(f"a error occured while reading the __input_text from the file: {filepath}. here is more info: {e}")
 
-
-def jlogfilecli(jf: jfl.JLogFile, labelnames: list[str] = []):
+def jlogfilecli(jf : jfl.JLogFile, labelnames : list[str] = []):
     log(0, "starting jlog file command line interface")
     activelog = None
-    activelabels: list[jfl.Label] = []
+    activelabels : list[jfl.Label] = []
     for labelname in labelnames:
-        label = jf.get_label_by(name=labelname)
-        if not label:
+        label= jf.get_label_by(name=labelname)
+        if(not label):
             log(0, f"there was a issue when searching for the label {labelname}")
             continue
         activelabels.append(label)
         log(0, f"added label: {labelname}")
-    while True:
-        command = input()
+    while(True):
+        print(f"active labels: {activelabels}")
+        print(f"active log: {activelog}")
+        command = input("type your command:")
         words = command.split(" ")
         if len(words) < 0:
-            log(0, "no words found in your command")
+            log(0,"no words found in your command")
             continue
         fstwd = words[0]
         if strlike(fstwd, "quit"):
@@ -89,28 +88,34 @@ def jlogfilecli(jf: jfl.JLogFile, labelnames: list[str] = []):
             return True
         elif fstwd == "log":
             start_time = time.time()
-            text = __input_text(["nvim", "tmpjlogtext.txt"], "tmpjlogtext.txt")
-            if __empty_text(text):
+            start_time_str = __curtime_dbformated_v2_0()
+            text = __input_text(["nvim",  "tmpjlogtext.txt"], "tmpjlogtext.txt")
+            if(__empty_text(text)):
                 continue
             end_time = time.time()
             elapsed_time = end_time - start_time
-            logentry = jf.insert_log(text, time.gmtime(start_time), elapsed_time)
+            logentry = jf.insert_log(text, start_time_str, elapsed_time)
             if not logentry:
-                log(0, "FAIL")
+                log(0,"FAIL")
             else:
-                log(0, logentry)
+                log(0,logentry)
                 activelog = logentry
                 for label in activelabels:
                     if jf.label_log(logentry, label) == False:
-                        log(
-                            0,
-                            f"WARNING: failed to label this log with the following label: {label}",
-                        )
-                log(0, "SUCCESS")
+                        log(0, "WARNING: failed to label this log with the following label: " + label)
+                log(0,"SUCCESS")
         elif fstwd == "create_label":
             name = input("type in the name of the label: ")
-            if __empty_text(name):
+            if(__empty_text(name)):
                 log(0, "Empty name.... aborting")
+                continue
+            description = input("type in the description of the label: ")
+            if(__empty_text(description)):
+                log(0, "Empty description..... aborting")
+                continue
+            
+            label = jf.create_label(name, description)
+            if(label == False):
                 continue
             description = input("type in the description of the label: ")
             if __empty_text(description):
@@ -190,7 +195,7 @@ def jlogfilecli(jf: jfl.JLogFile, labelnames: list[str] = []):
                     log(0, "command not recognized: " + str(command))
         else:
             log(0, "input not recognized as valid command")
-
+    
 
 def main_cli():
     while True:
@@ -274,33 +279,9 @@ def main_cli():
                     new_f.close()
                     err = jfl.upgrade_to_latest_version(new_f_lock_grant)
                     if err:
-                        log(0, f"ERROR while upgrading file: {err}")
-                    else:
-                        log(0, "UPDATE COMPLETED :)")
-        else:
-            log(0, "command not recognized")
-
-
-def main():
-    filepath = None
-    if len(sys.argv) > 1:
-        filepath = sys.argv[1]
-        log(0, "filepath: " + filepath)
-    labels = sys.argv[2:]
-    if filepath:
-        abspath = os.path.abspath(filepath)
-        try:
-            with fm.grant_open(abspath) as g:
-                f = jfl.open_file(g)
-                if not f:
-                    log(0, f"could not open file: {abspath}")
-                else:
-                    jlogfilecli(f, labels)
-        except Exception as e:
             log(0, "ERROR while executing command open: " + str(e))
-
+    
     main_cli()
-
 
 if __name__ == "__main__":
     main()

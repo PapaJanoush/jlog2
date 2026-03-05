@@ -2,7 +2,7 @@ create a new format that solves the following problems
     - replace old format on how datetimes are stored
     - adds ability to comment
     => revise and improve the spec for version 2.1 
-        - make sure the commenting and labeling etension are defined 
+        - make sure the commenting and labeling extension are well defined 
 
 
 add more functionality to the interface 
