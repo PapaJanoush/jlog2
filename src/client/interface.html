@@ -9,7 +9,7 @@
     <div>
       <form action="/logs" method="post">
         <input type="textarea" name="text" value="type your text here">
-        <input type="butten" name="" value="submit">
+        <input type="butten" name="submit" value="">
       </form>
     </div>
     <div>
@@ -17,7 +17,7 @@
     </div>
     <div>
       <h1>this is the browser</h1>
-      <div id="logs_browser_container" style="height:500px; width:100%;">
+      <div id="logs_browser_container" style="height:500px; width:100%;position: relative;">
 
       </div>
       <script>
@@ -45,7 +45,7 @@
             for(let i = 0; i < needed_logs_elems; i++){
               div = document.createElement("div");
               div.innerText = `${67} the id of the logs we fethced`
-              div.style.position = "fixed"
+              div.style.position = "absolute"
               div.style.top = (step_size * i) + container_height_unit
               div.style.height = step_size + container_height_unit
 
