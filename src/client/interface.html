@@ -1,0 +1,80 @@
+<html>
+
+<head>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+
+<body>
+  <div>
+    <div>
+      <form action="/logs" method="post">
+        <input type="textarea" name="text" value="type your text here">
+        <input type="butten" name="" value="submit">
+      </form>
+    </div>
+    <div>
+      here is the reference area
+    </div>
+    <div>
+      <h1>this is the browser</h1>
+      <div id="logs_browser_container" style="height:500px; width:100%;">
+
+      </div>
+      <script>
+        //this script is resonsible for the feed of logs
+        //see if the area needs to be filled with logs 
+        //request logs from the server 
+        //display the logs
+        let logs = {}
+        //we assume that the height is a measure with equal distances 
+        let container_height = 500
+        let container_height_unit = "px"
+        let needed_logs_elems = 16 
+        let step_size = container_height/(needed_logs_elems )
+        let container = document.getElementById("logs_browser_container")
+        function loadfeed(usemax, given_id){
+          //intitialize 
+            //two modes 
+          if (usemax){
+            //determine how many logs we need as html elements  
+            
+            //get the logs from the server backend 
+            console.log(container)
+            container.innerText = ""
+            
+            for(let i = 0; i < needed_logs_elems; i++){
+              div = document.createElement("div");
+              div.innerText = `${67} the id of the logs we fethced`
+              div.style.position = "fixed"
+              div.style.top = (step_size * i) + container_height_unit
+              div.style.height = step_size + container_height_unit
+
+              //TODO make sure this is measured in pixels
+              container.appendChild(div)
+            }
+          }else {
+            //TODO 
+          }
+        }
+        loadfeed(true, 67)
+        //tree handlers 
+        // i assume the scroll event is no a per frame basis 
+        //scoll up 
+        //scroll down 
+        function handle_scroll(element, event){
+          for(let child of container.children){
+            let top = Number(child.style.getPropertyValue("top").split(container_height_unit)[0]) 
+            top = top + step_size
+            child.style.top = top + container_height_unit
+          }
+        }
+        container.addEventListener("wheel", handle_scroll)
+        //change vertical size of the "window"
+        //change log vertical size 
+        //jump to log 
+      </script>
+    </div>
+  </div>
+</body>
+
+</html>

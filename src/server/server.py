@@ -1,18 +1,32 @@
+#TODO temporary import fix 
+import sys
+import pathlib
+print(sys.path)
+sys.path.append(str(pathlib.Path(__file__).parent.parent))
+sys.path.append(str(pathlib.Path(__file__).parent.parent.parent))
+print(sys.path)
+
 import flask 
 import threading
 from multiprocessing import Process
 from flask import request
 import jlogfile
+import os 
 
-app = flask.Flask("jlog server")
+template_dir  = str(os.path.join(pathlib.Path(__file__).parent.parent, "client"))
+print(template_dir)
+app = flask.Flask("jlog server", template_folder=template_dir)
 
 server_active = False
 jlog : jlogfile.JLogFile = None
 
+@app.get("/")
+def servewebsite():
+    return flask.render_template("interface.html")
 
-@app.route("/get_logs")
+@app.post("/logs")
 def foo():
-    assert(server_active)
+    #assert(server_active)
     json = request.get_json(force=True)
     assert(isinstance(json, dict))
     text = json["text"]
@@ -42,3 +56,6 @@ def shut_down_server():
     global server, jlog
     jlog.close()
     server = Process(target=app.run)
+
+if __name__ == "__main__":
+    app.run()
