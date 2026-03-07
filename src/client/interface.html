@@ -44,7 +44,7 @@
             
             for(let i = 0; i < needed_logs_elems; i++){
               div = document.createElement("div");
-              div.innerText = `${67} the id of the logs we fethced`
+              div.innerText = `${67} the id of the logs we fetched`
               div.style.position = "absolute"
               div.style.top = (step_size * i) + container_height_unit
               div.style.height = step_size + container_height_unit
@@ -61,11 +61,17 @@
         // i assume the scroll event is no a per frame basis 
         //scoll up 
         //scroll down 
-        function handle_scroll(element, event){
+        function handle_scroll(event){
+          console.log(event)
+          if(event.deltaY == 0){
+            return
+          }
+          sign = (event.deltaY > 0) ? 1 : -1;
+          console.log(sign)
           for(let child of container.children){
             let top = Number(child.style.getPropertyValue("top").split(container_height_unit)[0]) 
-            top = top + step_size
-            child.style.top = top + container_height_unit
+            top = top + (sign * step_size);
+            child.style.top = top + container_height_unit;
           }
         }
         container.addEventListener("wheel", handle_scroll)
