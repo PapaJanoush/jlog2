@@ -1,14 +1,20 @@
 from io import *
 import io
 import os
-from src.applog import log
-import src.applog as applog
+
+import exception_utils as eu
+from flask.json import jsonify
+from applog import log
+import applog as applog
 import sqlite3
+from collections.abc import Set as AbstractSet
 from typing import Iterable, Literal, NamedTuple
 import time
 import filemanager as fm
 import traceback
 from enum import Enum
+import json
+import re
 
 JLOG2_0_VERSIONSTR = "2.0"
 JLOG2_1_VERSIONSTR = "2.1"
@@ -18,6 +24,12 @@ J2_0_LOGS_TIME_STARTED = "time_started"
 J2_0_INFO_DATETIME_CREATED = "date_created"
 J2_0_LOGS = "Logs"
 J2_0_LOGS_COMMIT_ORDER = "commit_order"
+J2_0_LABELS = "Labels"
+J2_0_LABELS_NAME = "name"
+J2_0_LABELS_DESCRIPTION = "description"
+J2_0_LABELING = "labeling"
+J2_0_LABELING_LOG = "Log"
+J2_0_LABELING_LABEL = "label"
 # TODO verify that these variables NEVER CHANGE AT RUNTIME TO PREVENT SQL INJECTIONS
 # TODO if i am not mistaken sqlite does not allow prepared statement parameters as names for tables r collumns
 INFO_TABLE_VERSION_KEY = "version"
@@ -25,11 +37,15 @@ INFO_TABLE_VERSION_KEY = "version"
 J2_1_INFO_TIME_UPDATED_TO_2_1_VERSION_KEY = "datetime_updated_to_2.1"
 J2_1_INFO_PREV_VERSION_TO_2_1_UPDATE_KEY = "previous_version_to_2.1"
 J2_1_INFO_TIME_CREATED_KEY = "datetime_created"
+J2_1_LOGS = J2_0_LOGS
 J2_1_LOGS_TIME_STARTED = J2_0_LOGS_TIME_STARTED
-J2_1_LABELING_TBL_NM = "labeling"
-J2_1_SUBLABELS_TBL_NM = "sublabels"
-J2_1_REFERECES_TBL_NM = "references"
 J2_1_LOGS_COMMIT_ORDER = J2_0_LOGS_COMMIT_ORDER
+J2_1_LABELS = J2_0_LABELS
+J2_1_LABELING = "labeling"
+J2_1_LABELING_LOG = J2_0_LABELING_LOG
+J2_1_LABELING_LABEL = J2_0_LABELING_LABEL
+J2_1_SUBLABELS = "sublabels"
+J2_1_REFERECES_TBL_NM = "references"
 
 NEWEST_JLOG_VERSION = JLOG2_1_VERSIONSTR
 NEWEST_JLOG_DESCRIPTION = "a file to write down text"
@@ -176,8 +192,24 @@ class affinity(Enum):
     BLOB = "BLOB"
 
 
+def type_to_affintiy(_type: str) -> str:
+    # implemented accordin to https://www.sqlite.org/datatype3.html
+    if _type == affinity.NEEDSNOAFFINITY.value:
+        return affinity.NEEDSNOAFFINITY.value
+    if "INT" in _type:
+        return affinity.INTEGER.value
+    elif re.fullmatch(r"(.*CHAR.*)|(.*CLOB.*)|(.*TEXT.*)", _type):
+        return affinity.TEXT.value
+    elif "BLOB" in _type:
+        return affinity.BLOB.value
+    elif re.fullmatch(r".*REAL.*|.*FLOA.*|.*DOUB*", _type):
+        return affinity.REAL.value
+    else:
+        return affinity.NUMERIC.value
+
+
 class column_descriptor(NamedTuple):
-    affinity: affinity  # the affinity of the collumn
+    affinity: str | None  # the affinity of the collumn
     notnull: bool  # the entry at index 1 determines weather the collumn should be allowed to be null
     # False -> collumn is allowed to be null
     # True -> collumn is forbiden from beeing null
@@ -207,10 +239,10 @@ def __check_table(
     conn: sqlite3.Cursor,
     tablename: str,
     collumns: dict[str, column_descriptor],
-    unique_constraints: set[
-        set[str]
+    unique_constraints: AbstractSet[
+        AbstractSet[str]
     ] = set(),  # a "set" of unique constraints, each unique constraint is a "set" of collumns inside the collumn with name tablename
-    references: set[reference_constraint] = set(),
+    references: AbstractSet[reference_constraint] = set(),
 ) -> list[Exception] | None:
     # the collumns describe the name, affinity and if the collumn is NOT NULL for each column
     # we allow the affinity to also be none in the case of references
@@ -240,7 +272,7 @@ def __check_table(
             )
             return errors
 
-        labeling_column_info = {
+        real_columns_info = {
             row[1]: {
                 "type": row[2],
                 "notnull": row[3],
@@ -249,29 +281,31 @@ def __check_table(
             }
             for row in pragma_result
         }
-        for col_name, properties in collumns:
-            if col_name not in labeling_column_info:
-                estr = f"Could not find required column: {col_name} inside of the existing collumns: {labeling_column_info} of the table {tablename}"
+        for col_name in collumns:
+            if col_name not in real_columns_info:
+                estr = f"Could not find required column: {col_name} inside of the existing collumns: {real_columns_info} of the table {tablename}"
                 errors.append(Exception(estr))
+            properties = collumns[col_name]
             reqd_affinity = properties[0]
             if (
-                reqd_affinity is not affinity.NOTIMPORTANT
-                and reqd_affinity != labeling_column_info[col_name]["type"]
+                reqd_affinity is not affinity.NOTIMPORTANT.value
+                and reqd_affinity
+                != type_to_affintiy(real_columns_info[col_name]["type"])
             ):
                 errors.append(
                     Exception(
-                        f"{tablename} table column '{col_name}' has wrong type. Expected: {reqd_affinity}, Got: {labeling_column_info[col_name]['type']}"
+                        f"{tablename} table column '{col_name}' has wrong type. Expected: {reqd_affinity}, Got: {real_columns_info[col_name]['type']}"
                     )
                 )
             notnull = properties[1]
-            if notnull != labeling_column_info[col_name]["notnull"]:
+            if notnull != real_columns_info[col_name]["notnull"]:
                 errors.append(
                     Exception(
-                        f"in the table {tablename} the collumn {col_name} is supposed to have notnull={notnull} but it was {labeling_column_info[col_name]['notnull']}"
+                        f"in the table {tablename} the collumn {col_name} is supposed to have notnull={notnull} but it was {real_columns_info[col_name]['notnull']}"
                     )
                 )
             pk = properties[2]
-            if pk != (labeling_column_info[col_name]["pk"] >= 1):
+            if pk != (real_columns_info[col_name]["pk"] >= 1):
                 if pk:
                     errors.append(
                         Exception(
@@ -320,17 +354,68 @@ def __check_table(
                     )
                 )
         # TODO SQL injection potential
-        reference_list = conn.execute(f"PRAGMA foreign_key_list({tablename})")
+        reference_list = conn.execute(
+            f"PRAGMA foreign_key_list({tablename})"
+        ).fetchall()
         # refernence list struture according to https://stackoverflow.com/questions/44424476/output-of-the-sqlites-foreign-key-list-pragma
         # _, _, table, child_key, parent_key, _, _, _
         present_refernces = set()
         for ref in reference_list:
             for needed_ref in references:
-                if (
-                    needed_ref[0] == ref[2]
-                    and needed_ref[1] == ref[3]
-                    and needed_ref[2] == ref[4]
-                ):
+                table_match = needed_ref[0] == ref[2]
+                child_key_match = needed_ref[1] == ref[3]
+                parent_key_match = False
+                needed_parent_key = needed_ref[2]
+                if needed_parent_key == "":
+                    # TODO we dont allow the caller to leave this field empty, having the field equal "" is not specific
+                    continue
+                normalized_rowid_name = "rowid"
+                if re.fullmatch(r"rowid|_rowid_|oid", needed_parent_key, re.IGNORECASE):
+                    needed_parent_key = normalized_rowid_name
+                actual_parent_key = ref[4]
+                if actual_parent_key == "" or actual_parent_key == None:
+                    # if i unserstand correctly, in this case, the collumn of the other table has not explicitly been mentioned in the defenition (a REFERENCES othertable) but if i am not mistaken this is jsut a shorthand for the primary key
+                    # could not find detailed documentation for this except a phew sentences in https://sqlite.org/foreignkeys.html
+                    # "Attaching a "REFERENCES <parent-table>" clause to a column definition creates a foreign key constraint that maps the column to the primary key of <parent-table>"
+                    # https://sqlite.org/foreignkeys.html
+
+                    parent_columns = conn.execute(f"PRAGMA table_info({ref[2]})")
+                    """parent_columns_info = {
+                        row[1]: {
+                            "type": row[2],
+                            "notnull": row[3],
+                            "dflt_value": row[4],
+                            "pk": row[5],
+                        }
+                        for row in parent_columns
+                     }"""
+                    pkcount = 0
+                    refd_col_nm = ""
+                    for row in parent_columns:
+                        assert isinstance(row[5], int)
+                        ispk = row[5]
+                        if ispk:
+                            pkcount += 1
+                            assert isinstance(row[1], str)
+                            refd_col_nm = row[1]
+
+                    if pkcount == 0:
+                        # TODO parhaps we should check first if this is a without rowid table
+                        actual_parent_key = normalized_rowid_name
+                    elif pkcount > 1:
+                        errors.append(
+                            Exception(
+                                f"error while checking references of table {tablename}: there seems to be a SINGLE collumn seems to reference multiple primary key collumns in another table {ref[2]}"
+                            )
+                        )
+                    else:
+                        actual_parent_key = refd_col_nm
+
+                if re.fullmatch(r"rowid|_rowid_|oid", actual_parent_key, re.IGNORECASE):
+                    actual_parent_key = normalized_rowid_name
+                
+                parent_key_match = needed_parent_key == actual_parent_key
+                if table_match and child_key_match and parent_key_match:
                     present_refernces.add(needed_ref)
 
         assert present_refernces <= references
@@ -346,7 +431,9 @@ def __check_table(
         return None
     except Exception as e:
         return [
-            Exception(f"a exception {e} occured while checking the table {tablename}")
+            Exception(
+                f"a exception: {eu.e2str(e)}, occured while checking the table {tablename}"
+            )
         ] + (errors)
 
 
@@ -425,12 +512,12 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
             conn,
             "Logs",
             {
-                "text": column_descriptor(affinity.TEXT, False, False),
-                "time_started": column_descriptor(affinity.TEXT, False, False),
-                "duration_sec": column_descriptor(affinity.REAL, False, False),
-                "commit_order": column_descriptor(affinity.INTEGER, True, False),
+                "text": column_descriptor(affinity.TEXT.value, False, False),
+                "time_started": column_descriptor(affinity.TEXT.value, False, False),
+                "duration_sec": column_descriptor(affinity.REAL.value, False, False),
+                "commit_order": column_descriptor(affinity.INTEGER.value, True, False),
             },
-            set([set("commit_order")]),
+            set([frozenset(["commit_order"])]),
         )
         if res != None:
             return Exception(
@@ -607,18 +694,19 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
         """
         if conn.execute(
             "SELECT * FROM sqlite_master WHERE type='table' AND name=?",
-            (J2_1_LABELING_TBL_NM,),
+            (J2_1_LABELING,),
         ).fetchone():
-            needed_entries = {"name": "", "description": ""}
+            needed_entries = {"Log": "", "label": ""}
             # get the collumns of the Labels table
             labeling_collumns = conn.execute(
-                "PRAGMA table_info(?)", (J2_1_LABELING_TBL_NM)
+                # TODO SQL INJECTION POTENTIAL
+                f"PRAGMA table_info({J2_1_LABELING})"
             ).fetchall()
             # pragma_result format: (cid, name, type, notnull, dflt_value, pk)
 
             if not labeling_collumns:
                 return Exception(
-                    f"Errror: could not find any collumns in the {J2_1_LABELING_TBL_NM} table"
+                    f"Errror: could not find any collumns in the {J2_1_LABELING} table"
                 )
 
             labeling_column_info = {
@@ -634,7 +722,7 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
             for needed_collumn, _ in needed_entries.items():
                 if needed_collumn not in labeling_column_info:
                     return Exception(
-                        f"the collumn: {needed_collumn} was not present in the Labels Table"
+                        f"the collumn: {needed_collumn} was not present in the labeling Table"
                     )
                 if labeling_column_info[needed_collumn]["notnull"] != 1:
                     return Exception(
@@ -677,10 +765,12 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
                 conn,
                 "labeling",
                 {
-                    "Log": column_descriptor(affinity.NOTIMPORTANT, True, False),
-                    "label": column_descriptor(affinity.NOTIMPORTANT, True, False),
+                    "Log": column_descriptor(affinity.NOTIMPORTANT.value, True, False),
+                    "label": column_descriptor(
+                        affinity.NOTIMPORTANT.value, True, False
+                    ),
                 },
-                set([set(["Log", "label"])]),
+                set([frozenset(["Log", "label"])]),
                 set(
                     [
                         reference_constraint("Logs", "Log", "rowid"),
@@ -695,16 +785,20 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
 
         # TODO SQL injection potential
         if conn.execute(
-            f"SELECT * FROM sqlite_master WHERE type='table' AND name='{J2_1_SUBLABELS_TBL_NM}';"
+            f"SELECT * FROM sqlite_master WHERE type='table' AND name='{J2_1_SUBLABELS}';"
         ).fetchone():
             res = __check_table(
                 conn,
-                J2_1_SUBLABELS_TBL_NM,
+                J2_1_SUBLABELS,
                 {
-                    "parent": column_descriptor(affinity.NOTIMPORTANT, True, False),
-                    "child": column_descriptor(affinity.NOTIMPORTANT, True, False),
+                    "parent": column_descriptor(
+                        affinity.NOTIMPORTANT.value, True, False
+                    ),
+                    "child": column_descriptor(
+                        affinity.NOTIMPORTANT.value, True, False
+                    ),
                 },
-                set([set(["parent", "child"])]),
+                set([frozenset(["parent", "child"])]),
                 set(
                     [
                         reference_constraint("Labels", "parent", "rowid"),
@@ -723,10 +817,14 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
                 conn,
                 "references",
                 {
-                    "refed": column_descriptor(affinity.NOTIMPORTANT, True, False),
-                    "referer": column_descriptor(affinity.NOTIMPORTANT, True, False),
+                    "refed": column_descriptor(
+                        affinity.NOTIMPORTANT.value, True, False
+                    ),
+                    "referer": column_descriptor(
+                        affinity.NOTIMPORTANT.value, True, False
+                    ),
                 },
-                set([set(["refed", "referer"])]),
+                set([frozenset(["refed", "referer"])]),
                 set(
                     [
                         reference_constraint("Logs", "refed", "rowid"),
@@ -747,7 +845,7 @@ def __check_valid_jlog_file_version_2_1(conn: sqlite3.Cursor) -> Exception | Non
         )
     except Exception as e:
         return Exception(
-            f"Unexpected error during validation: {traceback.format_exception(e)}"
+            f"Unexpected error during validation: {traceback.format_exc(e)}"
         )
 
 
@@ -797,121 +895,153 @@ def update_v2_0_to_v2_1_lossles(
     # TODO check that the file is in a absoluteley CORRECT FILE FORMAT, no checks should be skipped
     try:
         with sqlite3.connect(file.abspath) as conn:
-            # TODO the logic of this program relies on the "assumption" that if the "OR ROLLBACK" clause or similar clauses cause the execute and executescript methods to raise a exception!!!
-            conn.execute("BEGIN TRANSACTION EXCLUSIVE")
-            err = check_valid_jlog_file_v2_0(conn.cursor())
-            if err != None:
-                log(0, f"ERROR while updating jlog file from verion 2.0 to 2.1: {err}")
-                conn.execute("ROLLBACK;")
-                conn.rollback()
-                return Exception(
-                    f"ERROR while updating jlog file from verion 2.0 to 2.1: {err}"
-                )
-            log(0, "starting to update the file")
-            update_start_datetime_str: str = __time_UTC_jlog2_1_format()
-            # rename the "date_created" attribute to "time_created"
-            rows_time_created_old_format = conn.execute(
-                "SELECT value FROM INFO WHERE key = ?", (J2_0_INFO_DATETIME_CREATED,)
-            ).fetchall()
-            # f the date_createad exists update it
-            if len(rows_time_created_old_format) == 1:
-                time_created_old_format = rows_time_created_old_format[0][0]
-                # TODO ensure that this key is NOT inside of the version2.0 file
-                tm = __jlog2_0_format_time_UTC(time_created_old_format)
-                time_created_new_format = __time_UTC_jlog2_1_format(tm)
-                _tm = __jlog2_1_format_time_UTC(time_created_new_format)
-                if tm != _tm:
-                    raise Exception(
-                        f"TIME FORMAT ISSUE: {time_created_old_format} != {time_created_new_format}"
+            try:
+                # TODO the logic of this program relies on the "assumption" that if the "OR ROLLBACK" clause or similar clauses cause the execute and executescript methods to raise a exception!!!
+
+                conn.execute("BEGIN TRANSACTION EXCLUSIVE")
+                err = check_valid_jlog_file_v2_0(conn.cursor())
+                if err != None:
+                    log(
+                        0,
+                        f"ERROR while updating jlog file from verion 2.0 to 2.1: {err}",
                     )
-                conn.execute(
-                    "INSERT OR ROLLBACK INTO INFO(key, value) VALUES(?, ?)",
-                    (J2_1_INFO_TIME_CREATED_KEY, time_created_new_format),
+                    conn.execute("ROLLBACK;")
+                    conn.rollback()
+                    return Exception(
+                        f"ERROR while updating jlog file from verion 2.0 to 2.1: {err}"
+                    )
+                log(0, "starting to update the file")
+                update_start_datetime_str: str = __time_UTC_jlog2_1_format()
+                # rename the "date_created" attribute to "time_created"
+                rows_time_created_old_format = conn.execute(
+                    "SELECT value FROM INFO WHERE key = ?",
+                    (J2_0_INFO_DATETIME_CREATED,),
+                ).fetchall()
+                # f the date_createad exists update it
+                if len(rows_time_created_old_format) == 1:
+                    time_created_old_format = rows_time_created_old_format[0][0]
+                    # TODO ensure that this key is NOT inside of the version2.0 file
+                    tm = __jlog2_0_format_time_UTC(time_created_old_format)
+                    time_created_new_format = __time_UTC_jlog2_1_format(tm)
+                    _tm = __jlog2_1_format_time_UTC(time_created_new_format)
+                    if tm != _tm:
+                        raise Exception(
+                            f"TIME FORMAT ISSUE: {time_created_old_format} != {time_created_new_format}"
+                        )
+                    conn.execute(
+                        "INSERT OR ROLLBACK INTO INFO(key, value) VALUES(?, ?)",
+                        (J2_1_INFO_TIME_CREATED_KEY, time_created_new_format),
+                    )
+                    conn.execute(
+                        "DELETE FROM INFO WHERE key = ?", (J2_0_INFO_DATETIME_CREATED,)
+                    )
+                # update Log table
+                # commit_order now has a unique constraint
+                old_commit_order_name = (
+                    "old_commit_order_deprectaded_since_update_to_version_2_1"
                 )
-                conn.execute(
-                    "DELETE FROM INFO WHERE key = ?", (J2_0_INFO_DATETIME_CREATED,)
+                old_time_started_name = (
+                    "old_time_started_deprectaded_since_update_to_version_2_1"
                 )
-            # update Log table
-            # commit_order now has a unique constraint
-            old_commit_order_name = (
-                "old_commit_order_deprectaded_since_update_to_version_2_1"
-            )
-            old_time_started_name = (
-                "old_time_started_deprectaded_since_update_to_version_2_1"
-            )
-            conn.executescript(
+                conn.executescript(
+                    # TODO SQL INJECTION POTENTIAL
+                    f"ALTER TABLE Logs RENAME COLUMN {J2_0_LOGS_COMMIT_ORDER} TO {old_commit_order_name};"
+                    f"ALTER TABLE Logs RENAME COLUMN {J2_0_LOGS_TIME_STARTED} TO {old_time_started_name};"
+                    f"ALTER TABLE Logs ADD COLUMN {J2_1_LOGS_COMMIT_ORDER} INTEGER NOT NULL DEFAULT (67);"
+                    # we add the unique constraint later
+                    f"ALTER TABLE Logs ADD COLUMN {J2_1_LOGS_TIME_STARTED} TEXT"
+                )
+                # new format for the time:
+                # TODO make it so that the sql fails if a string cant be converted to the new format
+                conn.execute(
+                    # TODO SQLINJECTION POTENTIAL
+                    ""
+                    f"UPDATE OR ROLLBACK Logs SET {J2_1_LOGS_COMMIT_ORDER} = {old_commit_order_name}, {J2_1_LOGS_TIME_STARTED} = strftime('{__time_UTC_jlog2_1_scheme}', substr({old_time_started_name}, 16, 4) || '-' || substr({old_time_started_name}, 13,2) || '-' || substr({old_time_started_name}, 10,2) || 'T' || substr({old_time_started_name}, 7, 2) || ':' || substr({old_time_started_name}, 4, 2) ||':'|| substr({old_time_started_name}, 1, 2))"
+                )
                 # TODO SQL INJECTION POTENTIAL
-                f"ALTER TABLE Logs RENAME COLUMN {J2_0_LOGS_COMMIT_ORDER} TO {old_commit_order_name};"
-                f"ALTER TABLE Logs RENAME COLUMN {J2_0_LOGS_TIME_STARTED} TO {old_time_started_name};"
-                f"ALTER TABLE Logs ADD COLUMN {J2_1_LOGS_COMMIT_ORDER} INTEGER NOT NULL DEFAULT (67);"
-                # we add the unique constraint later
-                f"ALTER TABLE Logs ADD COLUMN {J2_1_LOGS_TIME_STARTED} TEXT"
-            )
-            # new format for the time:
-            # TODO make it so that the sql fails if a string cant be converted to the new format
-            conn.execute(
-                # TODO SQLINJECTION POTENTIAL
-                ""
-                f"UPDATE OR ROLLBACK Logs SET {J2_1_LOGS_COMMIT_ORDER} = {old_commit_order_name}, {J2_1_LOGS_TIME_STARTED} = strftime('{__time_UTC_jlog2_1_scheme}', substr({old_time_started_name}, 16, 4) || '-' || substr({old_time_started_name}, 13,2) || '-' || substr({old_time_started_name}, 10,2) || 'T' || substr({old_time_started_name}, 7, 2) || ':' || substr({old_time_started_name}, 4, 2) ||':'|| substr({old_time_started_name}, 1, 2))"
-            )
-            # TODO SQL INJECTION POTENTIAL
-            badrows = conn.execute(
-                f"SELECT * FROM {J2_0_LOGS} WHERE ({J2_0_LOGS_TIME_STARTED} ISNULL) XOR ({old_time_started_name} ISNULL)"
-            ).fetchall()
-            if len(badrows) > 0:
-                conn.execute(f"ROLLBACK")
-                conn.rollback()
-                return Exception(
-                    f"some rows dates could not be converted correctly {badrows[1]}"
+                badrows = conn.execute(
+                    f"SELECT * FROM {J2_0_LOGS} WHERE ({J2_0_LOGS_TIME_STARTED} ISNULL AND {old_time_started_name} IS NOT NULL) OR ({J2_0_LOGS_TIME_STARTED} IS NOT NULL AND {old_time_started_name} ISNULL)"
+                ).fetchall()
+                if len(badrows) > 0:
+                    conn.execute(f"ROLLBACK")
+                    conn.rollback()
+                    return Exception(
+                        f"some rows dates could not be converted correctly {badrows[1]}"
+                    )
+                # now we add the unique constraint to the commit_order
+                conn.execute(
+                    "CREATE UNIQUE INDEX idx_commit_order ON Logs(commit_order);"
                 )
-            # now we add the unique constraint to the commit_order
-            conn.execute("CREATE UNIQUE INDEX idx_commit_order ON Logs(commit_order);")
-            # update Labels and labeling table if they exist?
-            old_labels_name = "old_Labels_deprectaded_since_update_to_version_2_1"
-            conn.executescript(
-                ""
-                f"ALTER TABLE Labels RENAME TO {old_labels_name};"
-                "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, description));"
-                f"INSERT OR ROLLBACK INTO Labels SELECT * FROM {old_labels_name};"
-            )
-            # the labeling table stays the same
-            conn.execute(
-                "UPDATE INFO SET value = ? WHERE key = ?",
-                (
-                    NEWEST_JLOG_VERSION,
-                    INFO_TABLE_VERSION_KEY,
-                ),
-            )
-            # TODO should this be the datetime that the update started or the datetime that the update was finished
-            conn.execute(
-                "INSERT INTO INFO(key, value) VALUES (?,?), (?,?);",
-                (
-                    J2_1_INFO_TIME_UPDATED_TO_2_1_VERSION_KEY,
-                    update_start_datetime_str,
-                    J2_1_INFO_PREV_VERSION_TO_2_1_UPDATE_KEY,
-                    JLOG2_0_VERSIONSTR,
-                ),
-            )
-            err = __check_valid_jlog_file_version_2_1(conn.cursor())
-            if err != None:
+                # update Labels and labeling table if they exist?
+                old_labels_name = "old_Labels_deprectaded_since_update_to_version_2_1"
+                conn.executescript(
+                    ""
+                    f"ALTER TABLE Labels RENAME TO {old_labels_name};"
+                    "CREATE TABLE Labels(name TEXT, description TEXT, UNIQUE(name, description));"
+                    f"INSERT OR ROLLBACK INTO Labels SELECT * FROM {old_labels_name};"
+                )
+                # update the labeling and Lables table
+
+                # Labels table
+                # TODO SQLINJECTION POTENTIAL
+                labels_unique_index_nm = f"{J2_0_LABELS}_unique_idx"
+                conn.execute(
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {labels_unique_index_nm} ON {J2_0_LABELS}({J2_0_LABELS_NAME},{J2_0_LABELS_DESCRIPTION})"
+                )
+
+                # labeling table
+                # TODO SQLINJECTION POTENTIAL
+                deprecated_labeling = f"{J2_0_LABELING}_deprecated_since_update_to_2_1"
+                conn.execute(
+                    f"ALTER TABLE {J2_0_LABELING} RENAME TO {deprecated_labeling}"
+                )
+                conn.execute(
+                    f"CREATE TABLE {J2_1_LABELING}({J2_1_LABELING_LOG} NOT NULL REFERENCES Logs, {J2_1_LABELING_LABEL} NOT NULL REFERENCES Labels, UNIQUE({J2_1_LABELING_LOG}, {J2_1_LABELING_LABEL}));"
+                )
+                conn.execute(
+                    f"INSERT INTO {J2_1_LABELING} (rowid, {J2_1_LABELING_LOG}, {J2_0_LABELING_LABEL}) SELECT rowid, {J2_1_LABELING_LOG}, {J2_0_LABELING_LABEL} FROM {deprecated_labeling}"
+                )
+                conn.execute(
+                    "UPDATE INFO SET value = ? WHERE key = ?",
+                    (
+                        NEWEST_JLOG_VERSION,
+                        INFO_TABLE_VERSION_KEY,
+                    ),
+                )
+                # TODO should this be the datetime that the update started or the datetime that the update was finished
+                conn.execute(
+                    "INSERT INTO INFO(key, value) VALUES (?,?), (?,?);",
+                    (
+                        J2_1_INFO_TIME_UPDATED_TO_2_1_VERSION_KEY,
+                        update_start_datetime_str,
+                        J2_1_INFO_PREV_VERSION_TO_2_1_UPDATE_KEY,
+                        JLOG2_0_VERSIONSTR,
+                    ),
+                )
+                err = __check_valid_jlog_file_version_2_1(conn.cursor())
+                if err != None:
+                    log(
+                        0,
+                        f"ERROR while updating jlog file from version 2_0 to version 2_1 while checking if it is a valid file in version 2.1: {err}",
+                    )
+                    conn.execute("ROLLBACK;")
+                    conn.rollback()
+                    return Exception(
+                        f"ERROR while updating jlog file from version 2_0 to version 2_1: {traceback.format_exception(err)}"
+                    )
+                conn.execute("COMMIT TRANSACTION;")
+                # changes should already have been commited but we can do it again to be sure since commit does not throw an exception
+                conn.commit()
+                return None
+            except Exception as e:
+                conn.execute("ROLLBACK")
+                conn.rollback()
                 log(
                     0,
-                    f"ERROR while updating jlog file from version 2_0 to version 2_1 while checking if it is a valid file in version 2.1: {err}",
+                    f"ERROR WHILE UPDATING FILE FROM VERSION 2.0 to version 2.1: {traceback.format_exc(e)}",
                 )
-                conn.execute("ROLLBACK;")
-                conn.rollback()
-                return Exception(
-                    f"ERROR while updating jlog file from version 2_0 to version 2_1: {traceback.format_exception(err)}"
-                )
-            conn.execute("COMMIT TRANSACTION;")
-            # changes should already have been commited but we can do it again to be sure since commit does not throw an exception
-            conn.commit()
-            return None
+                return e
     except Exception as e:
-        log(
-            0,
-            f"ERROR WHILE UPDATING FILE FROM VERSION 2.0 to version 2.1: {traceback.format_exception(e)}",
-        )
         return e
 
 
@@ -996,10 +1126,13 @@ def __init_empty_sqlite_jlog_file(f: sqlite3.Connection) -> Exception | None:
 
 
 # creates a jlog file in the newest version at the specified path
-def create_file(path):
+def create_file(path) -> Exception | None:
     # TODO is grant_lock_file already ensuring that the path is relative?
     try:
-        with fm.grant_lock_file(path):
+        g, err = fm.grant_lock_file(path)
+        if not isinstance(g, fm.lock_grant):
+            return
+        with g:
             f = sqlite3.connect(path)
             tables = f.execute("SELECT * FROM sqlite_master").fetchall()
             if tables:
@@ -1019,15 +1152,33 @@ def create_file(path):
 
 
 class LogEntry:
-    def __init__(self, text, time_started, duration_sec: float, commit_order, row_ID):
-        self.text: str = text
-        self.time_started: str = time_started
+    def __init__(
+        self,
+        text: str | None,
+        time_started: str | None,
+        duration_sec: float,
+        commit_order: int,
+        row_ID: int,
+    ):
+        self.text: str | None = text
+        self.time_started: str | None = time_started
         self.duration_sec: float = duration_sec
         self.commit_order: int = commit_order
         self.row_ID: int = row_ID
 
     def __str__(self):
         return f"Jlog 2.0 Log entry: text: {self.text} time_started: {self.time_started} duration: {self.duration_sec} commit_order: {self.commit_order} rowID: {self.row_ID}\n"
+
+    def json(self):
+        return json.dumps(
+            {
+                self.text,
+                self.time_started,
+                self.duration_sec,
+                self.commit_order,
+                self.row_ID,
+            }
+        )
 
 
 class Label:
@@ -1050,33 +1201,31 @@ def fetch_exactly_one(cur: sqlite3.Cursor):
 
 
 class IntRange:
-    def __init__(self, min: int, max: int):
-        if type(min) != type(max):
-            raise TypeError(
-                "error in intrange: the type of min is not the same as the type fo max"
-            )
-        self.max: int = max
-        self.min: int = min
+    # the value None indicates that that specifc range has No min/mix
+    def __init__(self, min: int | None, max: int | None):
+        if type(min) not in [None, int] or type(max) not in [None, int]:
+            raise TypeError("error in intrange: types are not correct ")
+        self.max = max
+        self.min = min
 
 
 class FloatRange:
     def __init__(self, min: float, max: float):
-        if type(min) != type(max):
-            raise TypeError(
-                "error in floatrange: the type of min is not the same as the type fo max"
-            )
-        self.max: float = max
-        self.min: float = min
+        if type(min) not in [None, float] or type(max) not in [None, float]:
+            raise TypeError("error in floatrange: types are not correct ")
+        self.max = max
+        self.min = min
 
 
 class DateTimeRange:
     def __init__(self, min: time.struct_time, max: time.struct_time):
-        if type(min) != type(max):
-            raise TypeError(
-                "error in daterange: the type of min is not the same as the type fo max"
-            )
-        self.max: time.struct_time = max
-        self.min: time.struct_time = min
+        if type(min) not in [None, time.struct_time] or type(max) not in [
+            None,
+            time.struct_time,
+        ]:
+            raise TypeError("error in daterange: types are not correct ")
+        self.max = max
+        self.min = min
 
 
 class JLogFile:
@@ -1132,13 +1281,17 @@ class JLogFile:
             )
             return False
 
+    # TODO do a method definition
+    # in commit order we also implemented logic for when you want to ONLY hve a min or a max
     def get_logs_by(
         s,
         text: str | None | Literal[False] = False,
         time_started: DateTimeRange | None | Literal[False] = False,
         duration: FloatRange | None | Literal[False] = False,
         commit_order: IntRange | Literal[False] = False,
-    ):
+        limit: int | None = None,
+        ascending: bool = True,  # true if you want ascending order, false if you want descending order
+    ) -> list[LogEntry]:
 
         where_clauses = []
         params = []
@@ -1157,24 +1310,36 @@ class JLogFile:
                 where_clauses.append("time_started IS NULL")
             else:
                 # Convert struct_time to ISO 8601 format for comparison
-                min_time = time.strftime("%Y-%m-%dT%H:%M:%SZ", time_started.min)
-                max_time = time.strftime("%Y-%m-%dT%H:%M:%SZ", time_started.max)
-                where_clauses.append("time_started >= ? AND time_started <= ?")
-                params.extend([min_time, max_time])
+                if time_started.min is not None:
+                    min_time = time.strftime("%Y-%m-%dT%H:%M:%SZ", time_started.min)
+                    where_clauses.append("time_started >= ?")
+                    params.append(min_time)
+                if time_started is not None:
+                    max_time = time.strftime("%Y-%m-%dT%H:%M:%SZ", time_started.max)
+                    where_clauses.append("time_started <= ?")
+                    params.append(max_time)
 
         # Handle duration filter
         if duration is not False:
             if duration is None:
                 where_clauses.append("duration_sec IS NULL")
             else:
-                where_clauses.append("duration_sec >= ? AND duration_sec <= ?")
-                params.extend([duration.min, duration.max])
+                if duration.min is not None:
+                    where_clauses.append("duration_sec >= ?")
+                    params.append(duration.min)
+                if duration.max is not None:
+                    where_clauses.append("duration_sec <= ?")
+                    params.append(duration.min)
 
         # Handle commit_order filter
         if commit_order is not False:
             # commit_order is NOT NULL, so no None check needed
-            where_clauses.append("commit_order >= ? AND commit_order <= ?")
-            params.extend([commit_order.min, commit_order.max])
+            if commit_order.min is not None:
+                where_clauses.append("commit_order >= ?")
+                params.append(commit_order.min)
+            if commit_order.max is not None:
+                where_clauses.append("commit_order <= ?")
+                params.append(commit_order.max)
 
         # Build the WHERE clause
         if where_clauses:
@@ -1183,12 +1348,26 @@ class JLogFile:
             # No filters specified, return all logs
             where_sql = "1=1"
 
-        logs = s.f.execute(
-            f"SELECT text, time_started, duration_sec, commit_order, rowID FROM Logs WHERE {where_sql}",
-            tuple(params),
-        )
+        orderclause = ""
+        if ascending:
+            orderclause = "ORDER BY commit_order ASC"
+        else:
+            orderclause = "ORDER BY commit_order DESC"
 
-        return logs
+        limitclause = ""
+        if limit is not None:
+            limitclause = "LIMIT ?"
+            params.append(limit)
+
+        logs = s.f.execute(
+            f"SELECT text, time_started, duration_sec, commit_order, rowID FROM Logs WHERE {where_sql} {orderclause} {limitclause}",
+            tuple(params),
+        ).fetchall()
+
+        ret = []
+        for l in logs:
+            ret.append(LogEntry(l[1], l[2], l[3], l[4], l[5]))
+        return ret
 
     def create_label(self, name, description) -> Label | Literal[False]:
         try:

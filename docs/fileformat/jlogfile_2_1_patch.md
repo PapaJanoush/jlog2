@@ -161,10 +161,9 @@ a jlog v2.1 file needs to contain at least the following two tables:
                 - another good intuition for the moment of creation COULD ALSO BE that it cant be changed afterwards
                 - I can start a jlog A right and when i find something i wrote 10 years ago and add it to A then this does not mean that process of "documentation" of "things" was started 10 years ago, the process of "documentation" was started now, one of these things that i am NOW documenting/inserting into the jlog was from 10 years ago
         
-# TODO
-
 ### CONVENTIONS
 
+    #TODO
     updating convention
 
 ### OPTIONAL TABLES

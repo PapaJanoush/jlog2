@@ -30,10 +30,10 @@
         //we assume that the height is a measure with equal distances 
         let container_height = 500
         let container_height_unit = "px"
-        let needed_logs_elems = 16 
-        let step_size = container_height/(needed_logs_elems )
+        let needed_logs_elems = 16
+        let step_size = container_height / (needed_logs_elems)
         let container = document.getElementById("logs_browser_container")
-        function create_element(top, height){
+        function create_element(top, height) {
           div = document.createElement("div");
           div.innerText = `${67} the id of the logs we fetched`
           div.style.position = "absolute"
@@ -41,25 +41,25 @@
           div.style.height = height + container_height_unit
           return div
         }
-        function loadfeed(usemax, given_id){
+        function loadfeed(usemax, given_id) {
           //intitialize 
-            //two modes 
-          if (usemax){
+          //two modes 
+          if (usemax) {
             //determine how many logs we need as html elements  
-            
+
             //get the logs from the server backend 
             console.log(container)
             container.innerText = ""
             elements_top2bottom = []
-            for(let i = 0; i < needed_logs_elems; i++){
-              div = create_element(step_size*i, step_size)
+            for (let i = 0; i < needed_logs_elems; i++) {
+              div = create_element(step_size * i, step_size)
               //TODO make sure this is measured in pixels
               container.appendChild(div)
               console.log(elements_top2bottom)
               elements_top2bottom.push(div)
             }
             console.log(elements_top2bottom)
-          }else {
+          } else {
             //TODO 
           }
         }
@@ -68,31 +68,31 @@
         // i assume the scroll event is no a per frame basis 
         //scoll up 
         //scroll down 
-        function handle_scroll(event){
+        function handle_scroll(event) {
           console.log(event)
-          if(event.deltaY == 0){
+          if (event.deltaY == 0) {
             return
           }
           sign = (event.deltaY > 0) ? 1 : -1;
           console.log(sign)
-          if(sign > 0){
+          if (sign > 0) {
             //scrolling down
             //TODO do we guarantee that there is always at least one element in the array
-            if(elements_top2bottom.length == 0){
+            if (elements_top2bottom.length == 0) {
               console.log("there seem to be no elements inside of the container")
-              return 
+              return
             }
             console.log(elements_top2bottom)
-            top_x = Number(elements_top2bottom[0].style.getPropertyValue("top").split(container_height_unit)[0]) 
+            top_x = Number(elements_top2bottom[0].style.getPropertyValue("top").split(container_height_unit)[0])
             console.log(top_x)
             minimum = -20
             diff = top_x + step_size - minimum
-            if(diff > 0){
+            if (diff > 0) {
               console.log("adding elements")
               //add items to the top
               nitems_to_add = Math.ceil(diff / step_size)
               items_to_add = []
-              for(let i = 0; i < nitems_to_add; i++){
+              for (let i = 0; i < nitems_to_add; i++) {
                 div = create_element(top_x - (nitems_to_add - i) * step_size, step_size)
                 items_to_add.push(div)
                 container.appendChild(div)
@@ -104,14 +104,14 @@
               console.log("added")
             }
             max = container_height + 100 //TODO this is a temporary test value
-            for(let i = 0; i < elements_top2bottom.length; i++){
+            for (let i = 0; i < elements_top2bottom.length; i++) {
               child = elements_top2bottom[i]
-              let top = Number(child.style.getPropertyValue("top").split(container_height_unit)[0]) 
+              let top = Number(child.style.getPropertyValue("top").split(container_height_unit)[0])
               top = top + (sign * step_size);
-              if(top > max){
+              if (top > max) {
                 elements_top2bottom = elements_top2bottom.slice(-(elements_top2bottom.length - i))[0]
                 break
-              }else{
+              } else {
                 child.style.top = top + container_height_unit;
               }
             }
@@ -119,8 +119,116 @@
         }
         container.addEventListener("wheel", handle_scroll)
         //change vertical size of the "window"
-        //change log vertical size 
+        //change log vertical size
         //jump to log 
+      </script>
+    </div>
+    <div>
+      <div id="textcontainer">
+      </div>
+      <button id="next">next</button>
+      <button id="prev">previous</button>
+      <script>
+        container = document.getElementById("textcontainer")
+        currentlog = null
+        function next(_, __) {
+          let newlog = null
+          if (currentlog == null) {
+            // Source - https://stackoverflow.com/a/24468752
+            // Posted by hex494D49, modified by community. See post 'Timeline' for change history
+            // Retrieved 2026-03-09, License - CC BY-SA 4.0
+
+            // Sending and receiving data in JSON format using POST method
+            //
+            var xhr = new XMLHttpRequest();
+            var url = "nextlog";
+            xhr.open("GET", url, true);
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.onreadystatechange = function () {
+              if (xhr.readyState === 4 && xhr.status === 200) {
+                var json = JSON.parse(xhr.responseText);
+                newlog = json
+              }
+            };
+            var data = JSON.stringify({"id": "0"});
+            xhr.send(data);
+
+          } else {
+            //get the log after this log 
+            // Source - https://stackoverflow.com/a/24468752
+            // Posted by hex494D49, modified by community. See post 'Timeline' for change history
+            // Retrieved 2026-03-09, License - CC BY-SA 4.0
+
+            // Sending and receiving data in JSON format using POST method
+            //
+            var xhr = new XMLHttpRequest();
+            var url = "nextlog";
+            xhr.open("GET", url, true);
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.onreadystatechange = function () {
+              if (xhr.readyState === 4 && xhr.status === 200) {
+                var json = JSON.parse(xhr.responseText);
+                newlog = json
+              }
+            };
+            var data = JSON.stringify({"id": currentlog.rowid});
+            xhr.send(data);
+          }
+          //display the log 
+          currentlog = newlog
+          container.innerText = newlog.text
+        }
+        next_btn = document.getElementById("next")
+        next_btn.addEventListener("click", next)
+        function prev(_, __) {
+          let newlog;
+          if (currentlog == null) {
+            // Source - https://stackoverflow.com/a/24468752
+            // Posted by hex494D49, modified by community. See post 'Timeline' for change history
+            // Retrieved 2026-03-09, License - CC BY-SA 4.0
+
+            // Sending and receiving data in JSON format using POST method
+            //
+            var xhr = new XMLHttpRequest();
+            var url = "prevlog";
+            xhr.open("GET", url, true);
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.onreadystatechange = function () {
+              if (xhr.readyState === 4 && xhr.status === 200) {
+                var json = JSON.parse(xhr.responseText);
+                newlog = json
+              }
+            };
+            var data = JSON.stringify({"id": "0"});
+            xhr.send(data);
+
+          } else {
+            //get the log after this log 
+            // Source - https://stackoverflow.com/a/24468752
+            // Posted by hex494D49, modified by community. See post 'Timeline' for change history
+            // Retrieved 2026-03-09, License - CC BY-SA 4.0
+
+            // Sending and receiving data in JSON format using POST method
+            //
+            var xhr = new XMLHttpRequest();
+            var url = "prevlog";
+            xhr.open("GET", url, true);
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.onreadystatechange = function () {
+              if (xhr.readyState === 4 && xhr.status === 200) {
+                var json = JSON.parse(xhr.responseText);
+                newlog = json
+              }
+            };
+            var data = JSON.stringify({"id": currentlog.rowid});
+            xhr.send(data);
+          }
+          //display the log 
+          currentlog = newlog
+          container.innerText = newlog.text
+        }
+        prev_btn = document.getElementById("prev")
+        prev_btn.addEventListener("click", prev)
       </script>
     </div>
   </div>
