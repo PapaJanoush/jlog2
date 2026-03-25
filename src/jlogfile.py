@@ -413,7 +413,7 @@ def __check_table(
 
                 if re.fullmatch(r"rowid|_rowid_|oid", actual_parent_key, re.IGNORECASE):
                     actual_parent_key = normalized_rowid_name
-                
+
                 parent_key_match = needed_parent_key == actual_parent_key
                 if table_match and child_key_match and parent_key_match:
                     present_refernces.add(needed_ref)
@@ -1170,13 +1170,24 @@ class LogEntry:
         return f"Jlog 2.0 Log entry: text: {self.text} time_started: {self.time_started} duration: {self.duration_sec} commit_order: {self.commit_order} rowID: {self.row_ID}\n"
 
     def json(self):
-        return json.dumps(
+        print(self)
+        print("hakuna")
+        print(
             {
                 self.text,
                 self.time_started,
                 self.duration_sec,
                 self.commit_order,
                 self.row_ID,
+            }
+        )
+        return json.dumps(
+            {
+                "text": self.text,
+                "datetime_started": self.time_started,
+                "duration_sec": self.duration_sec,
+                "commit_order": self.commit_order,
+                "row_ID": self.row_ID,
             }
         )
 
@@ -1203,7 +1214,7 @@ def fetch_exactly_one(cur: sqlite3.Cursor):
 class IntRange:
     # the value None indicates that that specifc range has No min/mix
     def __init__(self, min: int | None, max: int | None):
-        if type(min) not in [None, int] or type(max) not in [None, int]:
+        if (type(min) not in [type(None), int]) or (type(max) not in [type(None), int]):
             raise TypeError("error in intrange: types are not correct ")
         self.max = max
         self.min = min
@@ -1211,7 +1222,7 @@ class IntRange:
 
 class FloatRange:
     def __init__(self, min: float, max: float):
-        if type(min) not in [None, float] or type(max) not in [None, float]:
+        if type(min) not in [type(None), float] or type(max) not in [type(None), float]:
             raise TypeError("error in floatrange: types are not correct ")
         self.max = max
         self.min = min
@@ -1219,8 +1230,8 @@ class FloatRange:
 
 class DateTimeRange:
     def __init__(self, min: time.struct_time, max: time.struct_time):
-        if type(min) not in [None, time.struct_time] or type(max) not in [
-            None,
+        if type(min) not in [type(None), time.struct_time] or type(max) not in [
+            type(None),
             time.struct_time,
         ]:
             raise TypeError("error in daterange: types are not correct ")
@@ -1366,7 +1377,7 @@ class JLogFile:
 
         ret = []
         for l in logs:
-            ret.append(LogEntry(l[1], l[2], l[3], l[4], l[5]))
+            ret.append(LogEntry(l[0], l[1], l[2], l[3], l[4]))
         return ret
 
     def create_label(self, name, description) -> Label | Literal[False]:

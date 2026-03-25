@@ -16,11 +16,13 @@ import os
 import src.applog
 from src.applog import log
 
+
 template_dir = str(os.path.join(pathlib.Path(__file__).parent.parent, "client"))
 print(template_dir)
 app = flask.Flask("jlog server", template_folder=template_dir)
 
 server_active = False
+print(threading.get_ident())
 jlog: jlogfile.JLogFile | None = None
 
 
@@ -45,37 +47,43 @@ def foo():
 
 
 # TODO i am not sure if the current setup allows for the server to be spawned after it has been shut down
-@app.get("/nextlog")
-def nextlog():
-    assert jlog is not None
-    json = request.get_json()
-    id = None
-    ascending = False
-    if isinstance(json["id"], int):
-        id = (json["id"]) + 1
-        ascending = True
-    logs = jlog.get_logs_by(
-        commit_order=jlogfile.IntRange(id, None), limit=1, ascending=ascending
-    )
-    assert len(logs) == 1
-    return (logs[0]).json()
+@app.get("/nextlog", defaults={"id": None})
+@app.get("/nextlog/<int:id>")
+def nextlog(id: int | None = None):
+    try:
+        assert id is None or type(id) is int
+        assert jlog is not None
+        ascending = False
+        if isinstance(id, int):
+            ascending = True
+        logs = jlog.get_logs_by(
+            commit_order=jlogfile.IntRange(None, id), limit=1, ascending=ascending
+        )
+        assert len(logs) == 1
+        return flask.Response(logs[0].json(), content_type="application/json")
+    except Exception as e:
+        print(e)
+        return flask.Response(status=418)
 
 
 # if the id is none we return the logs with the samllest commit order
-@app.get("/prevlog")
-def prevlog():
-    assert jlog is not None
-    json = request.get_json()
-    id: int | None = None
-    ascending = True
-    if isinstance(json["id"], int):
-        id = (json["id"]) - 1
-        ascending = False
-    logs = jlog.get_logs_by(
-        commit_order=jlogfile.IntRange(None, id), limit=1, ascending=ascending
-    )
-    assert len(logs) == 1
-    return (logs[0]).json()
+@app.get("/prevlog", defaults={"id": None})
+@app.get("/prevlog/<int:id>")
+def prevlog(id: int | None = None):
+    try:
+        assert id is None or type(id) is int
+        assert jlog is not None
+        ascending = True
+        if isinstance(id, int):
+            ascending = False
+        logs = jlog.get_logs_by(
+            commit_order=jlogfile.IntRange(None, id), limit=1, ascending=ascending
+        )
+        assert len(logs) == 1
+        return flask.Response(logs[0].json(), content_type="application/json")
+    except Exception as e:
+        print(e)
+        return flask.Response(status=418)
 
 
 server = Process(target=app.run)
@@ -112,4 +120,6 @@ if __name__ == "__main__":
         if not isinstance(jlog, jlogfile.JLogFile):
             log(0, "jlogfile could not be opend")
             exit(1)
-    app.run()
+    # TODOD threaded = FALSe is a "ducktape fix" so that the server is started in the same thread as the thread that the database connection was created in
+    # maybe there are better ways to optimize this in the future
+    app.run(threaded=False)

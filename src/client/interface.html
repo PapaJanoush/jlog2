@@ -129,8 +129,8 @@
       <button id="next">next</button>
       <button id="prev">previous</button>
       <script>
-        container = document.getElementById("textcontainer")
-        currentlog = null
+        let container_two = document.getElementById("textcontainer")
+        let currentlog = null
         function next(_, __) {
           let newlog = null
           if (currentlog == null) {
@@ -148,10 +148,12 @@
               if (xhr.readyState === 4 && xhr.status === 200) {
                 var json = JSON.parse(xhr.responseText);
                 newlog = json
+                //display the log 
+                currentlog = newlog
+                container_two.innerText = newlog.text
               }
             };
-            var data = JSON.stringify({"id": "0"});
-            xhr.send(data);
+            xhr.send("");
 
           } else {
             //get the log after this log 
@@ -162,21 +164,20 @@
             // Sending and receiving data in JSON format using POST method
             //
             var xhr = new XMLHttpRequest();
-            var url = "nextlog";
+            var url = `nextlog/${currentlog.commit_order}`;
             xhr.open("GET", url, true);
             xhr.setRequestHeader("Content-Type", "application/json");
             xhr.onreadystatechange = function () {
               if (xhr.readyState === 4 && xhr.status === 200) {
                 var json = JSON.parse(xhr.responseText);
                 newlog = json
+                //display the log 
+                currentlog = newlog
+                container_two.innerText = newlog.text
               }
             };
-            var data = JSON.stringify({"id": currentlog.rowid});
-            xhr.send(data);
+            xhr.send("");
           }
-          //display the log 
-          currentlog = newlog
-          container.innerText = newlog.text
         }
         next_btn = document.getElementById("next")
         next_btn.addEventListener("click", next)
@@ -196,11 +197,11 @@
             xhr.onreadystatechange = function () {
               if (xhr.readyState === 4 && xhr.status === 200) {
                 var json = JSON.parse(xhr.responseText);
-                newlog = json
+                currentlog = json
+                container_two.innerText = currentlog.text
               }
             };
-            var data = JSON.stringify({"id": "0"});
-            xhr.send(data);
+            xhr.send("");
 
           } else {
             //get the log after this log 
@@ -211,21 +212,18 @@
             // Sending and receiving data in JSON format using POST method
             //
             var xhr = new XMLHttpRequest();
-            var url = "prevlog";
+            var url = "prevlog/" + `${currentlog.commit_order}`;
             xhr.open("GET", url, true);
             xhr.setRequestHeader("Content-Type", "application/json");
             xhr.onreadystatechange = function () {
               if (xhr.readyState === 4 && xhr.status === 200) {
                 var json = JSON.parse(xhr.responseText);
-                newlog = json
+                currentlog = json
+                container_two.innerText = currentlog.text
               }
             };
-            var data = JSON.stringify({"id": currentlog.rowid});
-            xhr.send(data);
+            xhr.send("");
           }
-          //display the log 
-          currentlog = newlog
-          container.innerText = newlog.text
         }
         prev_btn = document.getElementById("prev")
         prev_btn.addEventListener("click", prev)
