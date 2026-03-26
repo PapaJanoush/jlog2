@@ -66,10 +66,12 @@ def nextlog(id: int | None = None):
         assert id is None or type(id) is int
         assert jlog is not None
         ascending = False
+        minid = None
         if isinstance(id, int):
+            minid = id + 1
             ascending = True
         logs = jlog.get_logs_by(
-            commit_order=jlogfile.IntRange(None, id), limit=1, ascending=ascending
+            commit_order=jlogfile.IntRange(minid, None), limit=1, ascending=ascending
         )
         assert len(logs) == 1
         return flask.Response(logs[0].json(), content_type="application/json")
@@ -86,11 +88,13 @@ def prevlog(id: int | None = None):
     try:
         assert id is None or type(id) is int
         assert jlog is not None
+        maxid = None
         ascending = True
         if isinstance(id, int):
+            maxid = id - 1
             ascending = False
         logs = jlog.get_logs_by(
-            commit_order=jlogfile.IntRange(None, id), limit=1, ascending=ascending
+            commit_order=jlogfile.IntRange(None, maxid), limit=1, ascending=ascending
         )
         assert len(logs) == 1
         return flask.Response(logs[0].json(), content_type="application/json")
