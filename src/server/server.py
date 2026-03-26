@@ -15,7 +15,7 @@ import jlogfile
 import os
 import src.applog
 from src.applog import log
-
+import time
 
 template_dir = str(os.path.join(pathlib.Path(__file__).parent.parent, "client"))
 print(template_dir)
@@ -32,24 +32,36 @@ def servewebsite():
 
 
 @app.post("/logs")
-def foo():
+def insert_log():
     # assert(server_active)
-    json = request.get_json(force=True)
-    assert isinstance(json, dict)
-    text = json["text"]
-    assert isinstance(text, str) or isinstance(text, False) or isinstance(text, False)
-    started = json["started"]
-    ended = json["ended"]
+    form = request.form
+    log(0, str(form))
+    assert isinstance(form, dict)
+    text: str = form["text"]
+    assert isinstance(text, str)
+    started: time.struct_time = time.strptime(
+        form["datetime_started"], "%Y-%m-%dT%H:%M:%SZ"
+    )
+    duration: float = float(form["duration_sec"])
+    assert isinstance(started, time.struct_time) and duration > 0
+    ended: float = duration + time.mktime(started)
+    now: float = time.time()
+    assert isinstance(started, time.struct_time)
+    assert now > ended
+    assert ended > time.mktime(started)
     # TODO continue the code from here on
-    assert isinstance(text, str) or isinstance(text, False)
-    # jlog.get_logs_by()
-    pass
+    entry = jlog.insert_log(text, started, duration)
+    if not isinstance(entry, jlogfile.LogEntry):
+        return flask.Response("could not inserted", 500)
+    form = entry.json()
+    return flask.Response(form)
 
 
 # TODO i am not sure if the current setup allows for the server to be spawned after it has been shut down
 @app.get("/nextlog", defaults={"id": None})
 @app.get("/nextlog/<int:id>")
 def nextlog(id: int | None = None):
+    print(threading.get_ident())
     try:
         assert id is None or type(id) is int
         assert jlog is not None
@@ -70,6 +82,7 @@ def nextlog(id: int | None = None):
 @app.get("/prevlog", defaults={"id": None})
 @app.get("/prevlog/<int:id>")
 def prevlog(id: int | None = None):
+    print(threading.get_ident())
     try:
         assert id is None or type(id) is int
         assert jlog is not None

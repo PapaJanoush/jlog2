@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <html>
 
 <head>
@@ -7,9 +8,44 @@
 <body>
   <div>
     <div>
-      <form action="/logs" method="post">
-        <input type="textarea" name="text" value="type your text here">
-        <input type="butten" name="submit" value="">
+      <form id="insertlogform">
+        <input type="text" id="insertlogtext" name="text" value="type your text here">
+        <input type="submit" value="store log" />
+        <input type="text" id="insertlogtimestarted" name="datetime_started">
+        <script>
+          function date_to_ISO_UTC_string2(date) {
+            var tmp = date.toISOString()
+            return tmp.slice(0, -5) + "Z"
+          }
+          var etextinput = document.getElementById("insertlogtext")
+          var etimestarted = document.getElementById("insertlogtimestarted")
+          etextinput.addEventListener("keyup", function () {
+            console.log("bre" + etimestarted.value)
+            if (etimestarted.value == "") {
+              now = new Date()
+              now.setUTCMilliseconds(0)
+              console.log(etimestarted)
+              console.log(now)
+              etimestarted.value = date_to_ISO_UTC_string2(now)
+            }
+          })
+          var form = document.getElementById("insertlogform")
+          form.addEventListener("submit", async function () {
+            var formdata = new FormData(form)
+            var started = Date.parse(etimestarted.value)
+            var ended = new Date()
+            var duration_sec = (ended - started) / 1000
+            console.log(duration_sec)
+            formdata.append("duration_sec", `${duration_sec}`)
+            await fetch('/logs', {method: 'POST', body: formdata}).then(
+              function (response) {
+                if (response.ok) {alert("sucessful")}
+                else {alert(`failed: here is the text you wanted to submit in case you wanted to copy it: ${formdata.get("text")}`)}
+                etimestarted.value = ""
+              }
+            )
+          })
+        </script>
       </form>
     </div>
     <div>

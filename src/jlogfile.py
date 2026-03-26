@@ -77,18 +77,18 @@ def __jlog2_0_format_time_UTC(time_str: str):
     return time.strptime(time_str, __time_UTC_jlog2_0_scheme)
 
 
-__time_UTC_jlog2_1_scheme = "%Y-%m-%dT%H:%M:%SZ"  # accoding to strftime documentation this string is of constant length !
+_time_UTC_jlog2_1_scheme = "%Y-%m-%dT%H:%M:%SZ"  # accoding to strftime documentation this string is of constant length !
 
 
-def __time_UTC_jlog2_1_format(current_time: time.struct_time = time.gmtime()):
+def _time_UTC_jlog2_1_format(current_time: time.struct_time = time.gmtime()):
     # implemented according to the following standard
     # YYYY-MM-DDThh:mm:ssZ
     # see: https://www.w3.org/TR/NOTE-datetime
-    return time.strftime(__time_UTC_jlog2_1_scheme, current_time)
+    return time.strftime(_time_UTC_jlog2_1_scheme, current_time)
 
 
-def __jlog2_1_format_time_UTC(time_str: str):
-    return time.strptime(time_str, __time_UTC_jlog2_1_scheme)
+def _jlog2_1_format_time_UTC(time_str: str):
+    return time.strptime(time_str, _time_UTC_jlog2_1_scheme)
 
 
 # revieces a connection that is already doing a transaction
@@ -911,7 +911,7 @@ def update_v2_0_to_v2_1_lossles(
                         f"ERROR while updating jlog file from verion 2.0 to 2.1: {err}"
                     )
                 log(0, "starting to update the file")
-                update_start_datetime_str: str = __time_UTC_jlog2_1_format()
+                update_start_datetime_str: str = _time_UTC_jlog2_1_format()
                 # rename the "date_created" attribute to "time_created"
                 rows_time_created_old_format = conn.execute(
                     "SELECT value FROM INFO WHERE key = ?",
@@ -922,8 +922,8 @@ def update_v2_0_to_v2_1_lossles(
                     time_created_old_format = rows_time_created_old_format[0][0]
                     # TODO ensure that this key is NOT inside of the version2.0 file
                     tm = __jlog2_0_format_time_UTC(time_created_old_format)
-                    time_created_new_format = __time_UTC_jlog2_1_format(tm)
-                    _tm = __jlog2_1_format_time_UTC(time_created_new_format)
+                    time_created_new_format = _time_UTC_jlog2_1_format(tm)
+                    _tm = _jlog2_1_format_time_UTC(time_created_new_format)
                     if tm != _tm:
                         raise Exception(
                             f"TIME FORMAT ISSUE: {time_created_old_format} != {time_created_new_format}"
@@ -956,7 +956,7 @@ def update_v2_0_to_v2_1_lossles(
                 conn.execute(
                     # TODO SQLINJECTION POTENTIAL
                     ""
-                    f"UPDATE OR ROLLBACK Logs SET {J2_1_LOGS_COMMIT_ORDER} = {old_commit_order_name}, {J2_1_LOGS_TIME_STARTED} = strftime('{__time_UTC_jlog2_1_scheme}', substr({old_time_started_name}, 16, 4) || '-' || substr({old_time_started_name}, 13,2) || '-' || substr({old_time_started_name}, 10,2) || 'T' || substr({old_time_started_name}, 7, 2) || ':' || substr({old_time_started_name}, 4, 2) ||':'|| substr({old_time_started_name}, 1, 2))"
+                    f"UPDATE OR ROLLBACK Logs SET {J2_1_LOGS_COMMIT_ORDER} = {old_commit_order_name}, {J2_1_LOGS_TIME_STARTED} = strftime('{_time_UTC_jlog2_1_scheme}', substr({old_time_started_name}, 16, 4) || '-' || substr({old_time_started_name}, 13,2) || '-' || substr({old_time_started_name}, 10,2) || 'T' || substr({old_time_started_name}, 7, 2) || ':' || substr({old_time_started_name}, 4, 2) ||':'|| substr({old_time_started_name}, 1, 2))"
                 )
                 # TODO SQL INJECTION POTENTIAL
                 badrows = conn.execute(
@@ -1099,7 +1099,7 @@ def __init_empty_sqlite_jlog_file(f: sqlite3.Connection) -> Exception | None:
         # TODO instead of using a key named date_created the version 2.1 uses a key datetime_created
         conn = f.execute(
             f"INSERT INTO INFO (key, value) VALUES ({J2_1_INFO_TIME_CREATED_KEY}, ?)",
-            (__time_UTC_jlog2_1_format(cur_time),),
+            (_time_UTC_jlog2_1_format(cur_time),),
         )
         err = check_valid_jlog_file_newest_version(conn)
         if err != None:
@@ -1263,7 +1263,9 @@ class JLogFile:
         self, text: str, time_started_t: time.struct_time, duration: float
     ) -> LogEntry | Literal[False]:
         try:
-            time_started = __time_UTC_jlog2_1_format(time_started_t)
+            # TODO perhaps we should assert that the string is actually an aski string
+            assert duration > 0
+            time_started = _time_UTC_jlog2_1_format(time_started_t)
             logentry = self.f.execute(
                 """
             INSERT INTO Logs(text, time_started, duration_sec, commit_order) 
